@@ -7,6 +7,7 @@ A broken or newer file never crashes the game: load falls back to the backup, th
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 from datetime import datetime
@@ -40,14 +41,48 @@ class SaveManager:
 
     # -- reading -----------------------------------------------------------------------------------
     @staticmethod
-    def _read(path: Path):
+    def _is_int(v) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool)
+
+    @staticmethod
+    def _is_num(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+    @classmethod
+    def _valid_farm(cls, farm) -> bool:
+        if not isinstance(farm, list):
+            return False
+        for row in farm:
+            if not (isinstance(row, list) and len(row) == 6):
+                return False
+            x, y, watered, crop, stage, progress = row
+            if not (cls._is_int(x) and cls._is_int(y) and isinstance(watered, bool)
+                    and (crop is None or isinstance(crop, str))
+                    and cls._is_int(stage) and cls._is_int(progress)):
+                return False
+        return True
+
+    @classmethod
+    def _read(cls, path: Path):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
         if not isinstance(data, dict) or any(k not in data for k in REQUIRED):
             return None
-        if not isinstance(data["version"], int) or data["version"] > SAVE_VERSION:
+        ver = data["version"]
+        if not cls._is_int(ver) or not (1 <= ver <= SAVE_VERSION):
+            return None
+        if not isinstance(data["state"], dict) or not isinstance(data["world"], dict):
+            return None
+        clk = data["clock"]
+        if not (isinstance(clk, dict) and cls._is_int(clk.get("day")) and clk["day"] >= 1
+                and cls._is_num(clk.get("minutes")) and clk["minutes"] >= 0):
+            return None
+        if not cls._valid_farm(data["farm"]):
+            return None
+        pl = data["player"]
+        if not (isinstance(pl, list) and len(pl) == 2 and cls._is_num(pl[0]) and cls._is_num(pl[1])):
             return None
         return data
 

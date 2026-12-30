@@ -94,7 +94,6 @@ def test_infinite_loop_is_caught():
 
 def test_all_shipped_scripts_are_valid():
     """Every script parses, every speaker/portrait/background it references exists."""
-    from PIL import Image
     lib = VNLibrary(ASSETS / "vn")
     sprites = {p.stem for p in (ASSETS / "sprites").glob("*.png")}
     for name in lib.all_script_names():

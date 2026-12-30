@@ -20,23 +20,20 @@ menu
 * Sampai nanti -> bye
 
 label buy_turnip
-if gold < 10 goto poor
-set gold -= 10
-emit give_item turnip_seed 1
+emit buy_item turnip_seed 1
+if not buy_ok goto poor
 darto(happy): Satu benih lobak. Cepat tumbuh, cocok buat pemula.
 goto shop
 
 label buy_carrot
-if gold < 14 goto poor
-set gold -= 14
-emit give_item carrot_seed 1
+emit buy_item carrot_seed 1
+if not buy_ok goto poor
 darto(happy): Wortel, pilihan bagus. Harganya paling menguntungkan.
 goto shop
 
 label buy_tomato
-if gold < 22 goto poor
-set gold -= 22
-emit give_item tomato_seed 1
+emit buy_item tomato_seed 1
+if not buy_ok goto poor
 darto(happy): Tomat! Lama tumbuhnya, tapi bisa dipanen berkali-kali.
 goto shop
 

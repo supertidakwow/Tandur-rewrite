@@ -100,6 +100,22 @@ def test_paid_total_reads_the_debt_state():
     assert [d.id for d in done] == ["q_first_pay"] and done[0].reward["rings"] == 2
 
 
+def test_q_free_requires_debt_free_flag():
+    q, s = _log()
+    for qid in ("q_till", "q_plant", "q_water", "q_harvest", "q_sell", "q_first_pay", "q_half"):
+        q.entries[qid] = {"status": "done", "p": [99]}
+    q.refresh()
+    assert q.status("q_free") == "active"
+    s.set("debt_paid", 6500)
+    s.set("debt_free", False)
+    done, _ = q.recheck()
+    assert "q_free" not in [d.id for d in done]
+    assert q.progress(q.defs["q_free"], 0) == (0, 1)
+    s.set("debt_free", True)
+    done, _ = q.recheck()
+    assert [d.id for d in done] == ["q_free"]
+
+
 def test_every_reward_ring_and_item_is_valid():
     q, _ = _log()
     items = json.loads((ASSETS / "data" / "items.json").read_text(encoding="utf-8"))
@@ -144,6 +160,20 @@ def test_newer_or_incomplete_saves_are_refused(tmp_path):
     assert sm.load() is None
     sm.path.write_text(json.dumps({"version": 1, "state": {}}), encoding="utf-8")
     assert sm.load() is None
+    bad_cases = [
+        dict(_data(), version=True),
+        dict(_data(), version=0),
+        dict(_data(), clock="bad"),
+        dict(_data(), clock={"day": 0, "minutes": 400.0}),
+        dict(_data(), clock={"day": 1, "minutes": True}),
+        dict(_data(), farm=[[1, 2, 3]]),
+        dict(_data(), farm=[[0, 0, "yes", None, 0, 0]]),
+        dict(_data(), player=[True, 9.0]),
+        dict(_data(), player=[9.0]),
+    ]
+    for bad in bad_cases:
+        sm.path.write_text(json.dumps(bad), encoding="utf-8")
+        assert sm.load() is None, bad
 
 
 def test_save_never_leaves_a_temp_file(tmp_path):

@@ -8,6 +8,7 @@ Objective types (all counters except paid_total):
     memory     one of Sekar's memories found          (old objects in act 2+)
     sit        sat down on a viewpoint bench
     paid_total total debt repaid so far (read from GameState)
+    debt_free  whether all inherited debt is paid off (read from GameState)
 
 A quest may also wait for a story act ("min_act", see core/story.py).
 
@@ -29,6 +30,7 @@ class Objective:
     biome: str | None = None
     min_stars: int = 0
     label: str = ""
+    memory_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,8 @@ def load_quests(path) -> dict:
     out = {}
     for q in raw:
         objs = tuple(Objective(o["type"], int(o["n"]), o.get("kind"), o.get("crop"), o.get("biome"),
-                               int(o.get("min_stars", 0)), o.get("label", "")) for o in q["objectives"])
+                               int(o.get("min_stars", 0)), o.get("label", ""), o.get("memory_id"))
+                     for o in q["objectives"])
         out[q["id"]] = QuestDef(q["id"], q["title"], q["desc"], q.get("giver", "Papan Desa"), int(q.get("chapter", 1)),
                                 tuple(q.get("requires", ())), objs, q.get("reward", {}), q.get("lesson", ""),
                                 int(q.get("min_act", 0)))
@@ -98,7 +101,12 @@ class QuestLog:
     def progress(self, q, i):
         e = self.entries[q.id]
         obj = q.objectives[i]
-        cur = int(self.state.get("debt_paid", 0)) if obj.type == "paid_total" else e["p"][i]
+        if obj.type == "paid_total":
+            cur = int(self.state.get("debt_paid", 0))
+        elif obj.type == "debt_free":
+            cur = 1 if self.state.get("debt_free") else 0
+        else:
+            cur = e["p"][i]
         return min(cur, obj.n), obj.n
 
     def fraction(self, q) -> float:
@@ -115,6 +123,8 @@ class QuestLog:
         if obj.crop and obj.crop != kw.get("crop"):
             return False
         if obj.biome and obj.biome != kw.get("biome"):
+            return False
+        if obj.memory_id and obj.memory_id != kw.get("memory_id"):
             return False
         return kw.get("stars", 3) >= obj.min_stars
 

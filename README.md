@@ -1,21 +1,27 @@
 # TANDUR - Where the Seasons Begin
 
-Game farming isometrik bergaya pixel art untuk anak usia 11-14 tahun, ditulis dengan **Python 3.11 + GLFW + PyOpenGL
-(OpenGL 3.3 core) + NumPy + Pillow**. Pemain mewarisi ladang dan utang 6.000 keping, lalu bertani, menjelajah lembah yang
+Game farming isometrik bergaya pixel art untuk anak usia 11-14 tahun, ditulis dengan **Python 3.11+ + GLFW + PyOpenGL
+(OpenGL 3.3 core) + NumPy + Pillow + PyCairo**. Pemain mewarisi ladang dan utang 6.000 keping, lalu bertani, menjelajah lembah yang
 terus meluas, mengungkap kisah bibinya, dan bertahan melewati kemarau sampai Festival Panen.
 
 Semua grafis digambar sendiri lewat OpenGL: tanpa engine game, tanpa library sprite. Bahkan seluruh sprite dibangkitkan
-dari kode (`tools/art/`).
+dari kode (`tools/art/`, berbasis PyCairo).
+
+> Dokumentasi teknis lengkap tersedia di [`docs/README.md`](docs/README.md) dan port Godot 4.6.3 di [`godot/README.md`](godot/README.md).
 
 ## Menjalankan
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python main.py            # main
-python -m pytest -q       # tes
+python main.py                  # main (sprite penuh: 423 PNG)
+python main.py --sprites cairo  # subset demo edukasi Cairo (250 PNG, parsial)
+python main.py --sprites none   # tanpa sprite PNG (placeholder)
+python -m pytest -q             # tes
 ```
+
+> Catatan: `tools/gen_assets.py` menghasilkan 423 sprite penuh di `assets/sprites/`, sedangkan `tools/cairo_assets.py` menghasilkan subset edukasi 250 sprite di `assets/sprites_cairo/` (tidak mencakup seluruh objek desa, portrait VN, UI, dan hewan).
 
 ## Kontrol
 
@@ -288,8 +294,10 @@ vn/                visual novel: parser, runtime, scene
 scenes/            title, play, pause, quests, journal, minigame, sit
 ui/                theme, hud, toast, tracker, widgets, anim
 assets/            sprites (hasil generate), maps, data (crops, items, quests, facts), vn (script + karakter)
-tools/             gen_assets.py, gen_map.py, snap.py, art/ (generator pixel art)
+tools/             gen_assets.py, cairo_assets.py (subset 250 sprite edukasi), gen_map.py, snap.py, art/ (generator pixel art)
 tests/             pytest
+docs/              dokumentasi arsitektur, engine, gameplay, VN, tooling, dan laporan audit
+godot/             port fitur penuh ke Godot 4.6.3
 ```
 
 ## Membuat konten

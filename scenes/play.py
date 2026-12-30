@@ -36,7 +36,7 @@ from ui.nine import nine
 from ui.toast import ToastQueue
 from ui.tracker import draw_tracker
 from vn.scene import VNScene
-from world.chunks import ChunkWorld
+from world.chunks import LEVEL_PX, MAX_LEVEL, ChunkWorld
 from world.farm import CAN, HOE, FarmField, load_crops, preview, seed_tool, use_tool
 from world.tilemap import TileMap, load_object_defs
 from world.atmosphere import WEATHER_NAMES, Atmosphere
@@ -78,7 +78,7 @@ class PlayScene(Scene):
         g.state.vars.setdefault("rings_open", 1)
         self.map = ChunkWorld(int(g.state.get("world_seed")), defs, anchor)
         self.farm = FarmField(self.map, self.crops)
-        self.world = WorldRenderer(g.gfx, g.atlas, self.map, self.farm)
+        self.world = WorldRenderer(g.atlas, self.map, self.farm)
         g.state.vars.setdefault("gold", 150)
         g.state.vars.setdefault("energy", ENERGY_MAX)
         self.inv = Inventory(g.state, self.items)
@@ -90,7 +90,6 @@ class PlayScene(Scene):
         self._ctx = Ctx()
         self._emitters = []               # (wx, wy, 'smoke'|'fire') chimneys and camp fires
         self._smoke_t = 0.0
-        self._at_fired = None
         self._cutscenes = []              # callables that push a VN once the player is back in control
         self._light_key = None
         self._static_lights = []
@@ -210,9 +209,9 @@ class PlayScene(Scene):
             self.toasts.add("Kabut tebal menghalangi jalan. Selesaikan misi di papan desa.")
 
     def _handlers(self):
-        return {"give_item": self._on_give_item, "sell_all": self._on_sell_all, "sleep": self._on_sleep,
-                "pay_debt": self._on_pay_debt, "open_quests": self._on_open_quests, "memory": self._on_memory,
-                "take_produce": self._on_take_produce}
+        return {"give_item": self._on_give_item, "buy_item": self._on_buy_item, "sell_all": self._on_sell_all,
+                "sleep": self._on_sleep, "pay_debt": self._on_pay_debt, "open_quests": self._on_open_quests,
+                "memory": self._on_memory, "take_produce": self._on_take_produce}
 
     # -- the main story (core/storyline.py) ---------------------------------------------------------
     def _update_story(self, new_day=False):
@@ -229,9 +228,10 @@ class PlayScene(Scene):
         if cur is None:
             return
         at = cur.get("at")
-        if at and self._at_fired != cur["id"]:
+        flag = f"at_fired_{cur['id']}"
+        if at and not self.game.state.get(flag):
             if math.hypot(self.player.gx - at["tile"][0], self.player.gy - at["tile"][1]) <= at.get("r", 2.5):
-                self._at_fired = cur["id"]
+                self.game.state.set(flag, True)
                 self._sync_debt_vars()
                 self._cutscenes.append(lambda s=at["script"]: self.game.scenes.push(VNScene(s)))
                 return
@@ -348,7 +348,7 @@ class PlayScene(Scene):
         if self.story.remember(str(name)):
             n = int(self.game.state.get("memories", 0))
             self.toasts.add(f"Kenangan Sekar ditemukan ({n}/5)")
-            self._quest("memory")
+            self._quest("memory", memory_id=str(name))
 
     def _lights(self):
         """World-space point lights for tonight (uploaded to the fragment shader)."""
@@ -387,6 +387,10 @@ class PlayScene(Scene):
     def on_exit(self):
         for name, handler in self._handlers().items():
             self.game.events.off(name, handler)
+        for ch in self.map.chunks.values():
+            if ch.mesh:
+                ch.mesh.destroy()
+                ch.mesh = None
 
     # -- energy --------------------------------------------------------------------------------
     @property
@@ -401,6 +405,17 @@ class PlayScene(Scene):
     def _on_give_item(self, item_id, amount=1):
         self.inv.add(item_id, amount)
         self.toasts.add(f"+{amount}  {self.items.name(item_id)}", f"icon_{item_id}")
+
+    def _on_buy_item(self, item_id, amount=1):
+        amount = int(amount)
+        item = self.items.items.get(item_id)
+        total = item.buy * amount if item else 0
+        ok = bool(item) and amount > 0 and self.inv.gold >= total
+        self.game.state.set("buy_ok", ok)
+        if ok:
+            self.game.state.add("gold", -total)
+            self.inv.add(item_id, amount)
+            self.toasts.add(f"+{amount}  {self.items.name(item_id)}", f"icon_{item_id}")
 
     def _on_sell_all(self):
         base = total = self.inv.sell_all_produce()
@@ -545,9 +560,7 @@ class PlayScene(Scene):
 
     def _open_pause(self):
         from scenes.pause import PauseScene
-        scene = PauseScene()
-        scene.play = self
-        self.game.scenes.push(scene)
+        self.game.scenes.push(PauseScene(self))
 
     # -- hotbar / cursor -----------------------------------------------------------------------
     def _update_hotbar(self, inp, mouse, size):
@@ -586,6 +599,11 @@ class PlayScene(Scene):
         z = gfx.world_zoom
         camx, camy = self.camera.pixel_position
         wx, wy = camx + (fx - gfx.width / 2) / z, camy + (fy - gfx.height / 2) / z
+        for lvl in range(MAX_LEVEL, -1, -1):
+            gx, gy = world_to_grid(wx, wy + lvl * LEVEL_PX, TILE_WIDTH, TILE_HEIGHT)
+            cand = (round(gx), round(gy))
+            if self.map.in_bounds(*cand) and self.map.height_at(*cand) == lvl:
+                return cand
         gx, gy = world_to_grid(wx, wy, TILE_WIDTH, TILE_HEIGHT)
         return round(gx), round(gy)
 
@@ -844,7 +862,7 @@ class PlayScene(Scene):
         self.hud.draw(gfx, font, g.atlas, clock=g.clock, energy=self.energy, energy_max=ENERGY_MAX, hotbar=self.hotbar,
                       selected=self.slot, counts=counts, mouse=mouse, hint_alpha=hint * (1.0 if active else 0.0))
         if active:
-            draw_tracker(gfx, font, g.atlas, self, g.clock.minutes)
+            draw_tracker(gfx, font, g.atlas, self)
             self._draw_marker(gfx)
         if active and self.focus:
             self._draw_prompt(gfx, self.focus)
@@ -927,7 +945,7 @@ class PlayScene(Scene):
         theme.panel(batch, x, y, w, 120, 1.0)
         theme.text_centered(font, batch, title, ui_w / 2, y + 26, theme.BODY, theme.CREAM)
         batch.rect(ui_w / 2 - 60, y + 68, 120, 3, (*theme.GOLD, 1))
-        theme.text_centered(font, batch, subtitle, ui_w / 2, y + 78, theme.SMALL + 4, theme.GOLD)
+        theme.text_centered(font, batch, subtitle, ui_w / 2, y + 78, theme.SMALL, theme.GOLD)
 
     def _draw_sleep(self, batch, font, ui_w, ui_h):
         s = self.sleep

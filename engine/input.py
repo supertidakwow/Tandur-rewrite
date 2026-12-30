@@ -16,7 +16,6 @@ BINDINGS = {
     "save":     (glfw.KEY_F5,),
     "quests":   (glfw.KEY_Q,),
     "skip":     (glfw.KEY_LEFT_CONTROL, glfw.KEY_RIGHT_CONTROL),
-    "debug":    (glfw.KEY_F3,),
 }
 
 
@@ -61,6 +60,7 @@ class Input:
     def _on_focus(self, _w, focused):
         if not focused:
             self._held.clear()
+            self._mouse_held = False
 
     def held(self, action) -> bool:
         return any(k in self._held for k in self.bindings[action])

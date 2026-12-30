@@ -191,11 +191,14 @@ class TomatoPick(_Game):
             return "red"
         return k
 
+    def _all_targets_picked(self):
+        return all(self.picked[i] for i, k in enumerate(self.kinds) if k != "green")
+
     def update(self, dt, inp=None):
         if self.done:
             return
         self.t += dt
-        if self.good >= self.targets or self.t >= self.time_limit:
+        if self.good >= self.targets or self._all_targets_picked() or self.t >= self.time_limit:
             self._end()
 
     def pick(self, i):
@@ -208,7 +211,7 @@ class TomatoPick(_Game):
         else:
             self.wrong += 1
             self.last = ("wrong", i)
-        if self.good >= self.targets:
+        if self.good >= self.targets or self._all_targets_picked():
             self._end()
 
     def _end(self):

@@ -13,6 +13,7 @@ from config import TILE_HEIGHT, TILE_WIDTH
 from engine.iso import grid_to_world
 from ui.anim import clamp01, ease_out_back, ease_out_cubic
 from world.chunks import CHUNK, LEVEL_PX
+from world.tilemap import GROUND_LEGEND
 
 GRASS_VARIANTS, PATH_VARIANTS, SAND_VARIANTS, FARM_VARIANTS, WATER_FRAMES = 4, 3, 2, 2, 4
 RISE_PIXELS = 44            # new ground starts this far below its place and slides up
@@ -26,12 +27,8 @@ def _hash(x, y):
     return (x * 73856093) ^ (y * 19349663)
 
 
-GROUND_KIND = {"g": "grass", "d": "path", "s": "sand", "w": "water", "f": "farmland", "b": "planks",
-               "c": "stone", "p": "paddy"}
-
-
 class WorldRenderer:
-    def __init__(self, gfx, atlas, world, farm=None):
+    def __init__(self, atlas, world, farm=None):
         self.atlas = atlas
         self.world = world
         self.farm = farm
@@ -89,7 +86,7 @@ class WorldRenderer:
                 if not 0 <= lx < CHUNK or ch.height[ly][lx]:
                     continue
                 x, y = ox + lx, oy + ly
-                kind = GROUND_KIND[ch.ground[ly][lx]]
+                kind = GROUND_LEGEND[ch.ground[ly][lx]]
                 wx, wy = grid_to_world(x, y, TILE_WIDTH, TILE_HEIGHT)
                 if kind == "water":
                     ch.water.append((wx, wy, _hash(x, y) & 3))
@@ -133,7 +130,7 @@ class WorldRenderer:
                 h = ch.height[ly][lx]
                 if not h:
                     continue
-                kind = GROUND_KIND[ch.ground[ly][lx]]
+                kind = GROUND_LEGEND[ch.ground[ly][lx]]
                 faces = []
                 for side, (nx, ny) in (("l", (lx, ly + 1)), ("r", (lx + 1, ly))):
                     drop = max(0, h - level(nx, ny))
@@ -187,7 +184,7 @@ class WorldRenderer:
                 if p <= 0:
                     continue
                 x, y = ox + lx, oy + ly
-                kind = GROUND_KIND[ch.ground[ly][lx]]
+                kind = GROUND_LEGEND[ch.ground[ly][lx]]
                 wx, wy = grid_to_world(x, y, TILE_WIDTH, TILE_HEIGHT)
                 name = "tile_water_0" if kind == "water" else self._tile_sprite(kind, x, y)
                 batch.sprite(atlas[name], wx, wy + (1 - ease_out_cubic(p)) * RISE_PIXELS, color=(1, 1, 1, clamp01(p * 2.2)))

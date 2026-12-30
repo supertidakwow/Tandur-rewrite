@@ -44,7 +44,7 @@ def main(out: Path):
         game.screenshot(out / "3_farm.png")
 
         # Walk next to Wira and open his dialogue with a portrait on stage.
-        play.player.gx, play.player.gy = 8.0, 8.0
+        play.player.gx, play.player.gy = 7.5, 18.5
         frames(game, 30)
         game.screenshot(out / "4_prompt.png")
         game.scenes.push(VNScene("wira_talk"))

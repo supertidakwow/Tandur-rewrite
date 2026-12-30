@@ -65,13 +65,13 @@ class QuestScene(_Overlay):
         batch.rect(px + 44 + LEFT_W + 20, py + 40, 3, PH - 130, (*theme.INK_DIM, 0.4))
         self._draw_quests(batch, font, px + 44 + LEFT_W + 52, py + 34, play)
         self.close_btn.draw(g, batch, font)
-        theme.ink(font, batch, "Q / Esc: tutup", px + 44, py + PH - 44, theme.SMALL + 4, theme.INK_DIM)
+        theme.ink(font, batch, "Q / Esc: tutup", px + 44, py + PH - 44, theme.SMALL, theme.INK_DIM)
 
     def _draw_debt(self, batch, font, x, y, play):
         d = play.debt
         story = getattr(play, "story", None)
         if story:
-            theme.ink(font, batch, story.title, x, y - 22, theme.SMALL + 2, (0.55, 0.36, 0.12))
+            theme.ink(font, batch, story.title, x, y - 22, theme.SMALL, (0.55, 0.36, 0.12))
         theme.ink(font, batch, "Utang Warisan", x, y, theme.BODY, theme.INK)
         if d.free:
             theme.ink(font, batch, "LUNAS!", x, y + 64, theme.TITLE, (0.30, 0.55, 0.22))
@@ -82,7 +82,7 @@ class QuestScene(_Overlay):
             bar(batch, x, y + 142, LEFT_W, 26, d.paid_fraction)
             start = int(play.game.state.get("debt_start", 6000))
             theme.ink(font, batch, f"Terbayar {fmt(play.game.state.get('debt_paid', 0))} dari {fmt(start)}", x, y + 178,
-                      theme.SMALL + 4, theme.INK_DIM)
+                      theme.SMALL, theme.INK_DIM)
         rows = [
             (f"Bunga: {round(d.rate * 100)}% per musim", theme.INK),
             (f"Cicilan musim ini: {fmt(d.season_paid)} / {fmt(d.minimum)}",
@@ -97,12 +97,12 @@ class QuestScene(_Overlay):
         by = y + 330
         theme.panel(batch, x - 6, by, LEFT_W + 12, 160, shadow=False)
         if lesson:
-            theme.text(font, batch, f"Pelajaran: {lesson[0]}", x + 14, by + 16, theme.SMALL + 4, theme.GOLD)
-            for i, line in enumerate(font.wrap(lesson[1], theme.SMALL + 4, LEFT_W - 40)[:5]):
-                theme.text(font, batch, line, x + 14, by + 46 + i * 22, theme.SMALL + 4, theme.CREAM, outline=False)
+            theme.text(font, batch, f"Pelajaran: {lesson[0]}", x + 14, by + 16, theme.SMALL, theme.GOLD)
+            for i, line in enumerate(font.wrap(lesson[1], theme.SMALL, LEFT_W - 40)[:5]):
+                theme.text(font, batch, line, x + 14, by + 46 + i * 22, theme.SMALL, theme.CREAM, outline=False)
         else:
-            theme.text(font, batch, "Selesaikan misi untuk membuka pelajaran bertani dan keuangan.", x + 14, by + 20,
-                       theme.SMALL + 4, theme.CREAM, outline=False)
+            for i, line in enumerate(font.wrap("Selesaikan misi untuk membuka pelajaran bertani dan keuangan.", theme.SMALL, LEFT_W - 40)[:5]):
+                theme.text(font, batch, line, x + 14, by + 20 + i * 22, theme.SMALL, theme.CREAM, outline=False)
 
     def _draw_quests(self, batch, font, x, y, play):
         qs = play.quests
@@ -110,7 +110,7 @@ class QuestScene(_Overlay):
         theme.ink(font, batch, "Misi Aktif", x, y, theme.BODY, theme.INK)
         done = len(qs.done())
         count = f"{done} / {len(qs.defs)} selesai"
-        theme.ink(font, batch, count, x + right_w - font.measure(count, theme.SMALL + 4), y + 12, theme.SMALL + 4, theme.INK_DIM)
+        theme.ink(font, batch, count, x + right_w - font.measure(count, theme.SMALL), y + 12, theme.SMALL, theme.INK_DIM)
         active = qs.active()[:4]
         if not active:
             theme.ink(font, batch, "Semua misi tersedia sudah selesai.", x, y + 70, theme.UI, theme.INK_DIM)
@@ -119,12 +119,12 @@ class QuestScene(_Overlay):
             theme.button(batch, x - 10, cy, right_w + 20, CARD_H, "normal")
             theme.text(font, batch, q.title, x + 8, cy + 10, theme.UI, theme.GOLD)
             theme.text(font, batch, q.giver, x + right_w - font.measure(q.giver, theme.SMALL), cy + 16, theme.SMALL, theme.DIM)
-            desc = font.wrap(q.desc, theme.SMALL + 4, right_w - 20)
+            desc = font.wrap(q.desc, theme.SMALL, right_w - 20)
             for j, line in enumerate(desc[:2]):
-                theme.text(font, batch, line, x + 8, cy + 42 + j * 20, theme.SMALL + 4, theme.CREAM, outline=False)
+                theme.text(font, batch, line, x + 8, cy + 42 + j * 20, theme.SMALL, theme.CREAM, outline=False)
             for j, obj in enumerate(q.objectives[:2]):
                 cur, n = qs.progress(q, j)
-                by = cy + 88 + j * 0
+                by = cy + 84 + j * 18
                 bw = right_w - 300
                 bar(batch, x + 8, by, bw, 14, cur / max(1, n))
                 theme.text(font, batch, f"{fmt(cur)}/{fmt(n)} {obj.label}", x + 8 + bw + 12, by - 4, theme.SMALL, theme.CREAM)

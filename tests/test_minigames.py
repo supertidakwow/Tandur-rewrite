@@ -69,6 +69,14 @@ def test_tomato_pick_rules():
     assert bad.done and bad.result.stars == 1 and "block_first" in bad.result.facts
 
 
+def test_tomato_pick_ends_early_when_all_targets_picked():
+    g = TomatoPick(seed=5)
+    for i, k in enumerate(g.kinds):
+        if k != "green":
+            g.pick(i)                                           # yellow picked before ripening
+    assert g.done and g.t < g.time_limit and g.wrong > 0 and g.result.stars < 3
+
+
 def test_block_bonus_only_for_three_stars_in_block():
     g = TomatoPick(seed=2, block=True)
     g.t = 100

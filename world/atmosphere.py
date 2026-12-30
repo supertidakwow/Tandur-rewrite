@@ -18,10 +18,10 @@ WRAP_W, WRAP_H = 760, 460         # cloud shadows repeat over this world-pixel r
 
 
 def weather_for(seed, day, season, act) -> str:
-    if day <= 1 or act == 5:
-        return "clear"
     if act == 0:
         return "fog"                                   # the valley is still asleep
+    if day <= 1 or act == 5:
+        return "clear"
     if act == 3:
         return "clear"                                 # the long drought: not a drop
     rng = random.Random((seed * 31 + day * 7919) & 0xFFFFFFFF)

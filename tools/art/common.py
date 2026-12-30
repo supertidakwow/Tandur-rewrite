@@ -178,7 +178,7 @@ class Canvas:
         return np.dstack([rgb, a]).astype(np.uint8)
 
 
-def outline(canvas: Canvas, color: Color, only_color: Color | None = None) -> None:
+def outline(canvas: Canvas, color: Color) -> None:
     """Add a 1px outline around opaque pixels (writes only into fully transparent pixels)."""
     alpha = canvas.pixels()[..., 3]
     solid = np.pad(alpha >= 200, 1)

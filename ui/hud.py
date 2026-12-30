@@ -166,8 +166,9 @@ class Hud:
             a = clamp01(1.4 - self.coin.delta_age)
             up = ease_out_back(self.coin.delta_age / 0.5) * 14
             good = self.coin.delta > 0
-            theme.text(font, batch, f"{'+' if good else ''}{self.coin.delta}", gx + 64 + 16 + font.measure(self.coin.text, theme.UI),
-                       gy + 14 - up, theme.SMALL + 8, theme.LEAF if good else theme.BERRY, a)
+            delta_text = f"{'+' if good else ''}{self.coin.delta}"
+            theme.text(font, batch, delta_text, gx - 12 - font.measure(delta_text, theme.UI),
+                       gy + 14 - up, theme.UI, theme.LEAF if good else theme.BERRY, a)
 
     # energy --------------------------------------------------------------------------------------
     def _draw_energy(self, batch, font, atlas, ui_w, ui_h, energy, energy_max):

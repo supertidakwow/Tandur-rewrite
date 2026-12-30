@@ -334,7 +334,7 @@ class Pet(Critter):
         if self.state == "walk":
             name = f"{k}_walk_{int(self.t * 7) % 2}"
         elif k == "cat":
-            name = "cat_sit"
+            name = "cat_idle" if self.state == "sniff" or self.timer < 1.5 else "cat_sit"
         else:
             name = "dog_sniff" if self.state == "sniff" and int(self.t * 2) % 2 else "dog_idle"
         wx, wy = self._place()

@@ -53,7 +53,7 @@ class MinigameScene(_Overlay):
                 g.scenes.pop()
             return
         if inp.pressed("cancel"):
-            self._close(False)
+            self._close(self.phase == "result")
             return
         gl = self.game_logic
         if self.flash:
@@ -167,7 +167,7 @@ class MinigameScene(_Overlay):
         tag = "  (blok 2x2)" if self.block else ""
         theme.ink(font, batch, gl.title + tag, px + 48, py + 34, theme.BODY, theme.INK)
         if self.phase == "play":
-            for i, line in enumerate(font.wrap(gl.hint, theme.SMALL + 0, PW - 110)):
+            for i, line in enumerate(font.wrap(gl.hint, theme.SMALL, PW - 110)):
                 theme.ink(font, batch, line, px + 48, py + 78 + i * 20, theme.SMALL, theme.INK_DIM)
             batch.rect(px + 48, py + 122, PW - 96, 3, (*theme.INK_DIM, 0.45))
             if isinstance(gl, TurnipPull):
@@ -215,10 +215,10 @@ class MinigameScene(_Overlay):
         nx = gx + (gl.needle + 1) / 2 * gw
         batch.rect(nx - 6, gy - 12, 12, gh + 24, (*theme.OUTLINE, 1))
         batch.rect(nx - 3, gy - 9, 6, gh + 18, (1.0, 0.97, 0.88, 1))
-        theme.ink(font, batch, "Tegangan akar", gx, gy - 34, theme.SMALL + 8, theme.INK)
+        theme.ink(font, batch, "Tegangan akar", gx, gy - 34, theme.UI, theme.INK)
         # progress tube
         ty = py + 300
-        theme.ink(font, batch, "Terangkat", gx, ty - 30, theme.SMALL + 8, theme.INK)
+        theme.ink(font, batch, "Terangkat", gx, ty - 30, theme.UI, theme.INK)
         nine(batch, "ui_barframe", gx, ty, gw, 48)
         fw = (gw - 24) * clamp01(gl.progress)
         batch.rect(gx + 12, ty + 12, fw, 24, (0.50, 0.80, 0.38, 1))
@@ -238,7 +238,7 @@ class MinigameScene(_Overlay):
         mx = gx + gl.marker * gw
         batch.rect(mx - 7, gy - 12, 14, gh + 24, (*theme.OUTLINE, 1))
         batch.rect(mx - 4, gy - 9, 8, gh + 18, (1.0, 0.97, 0.88, 1))
-        theme.ink(font, batch, f"Tarikan {min(gl.round + 1, 3)} / 3", gx, gy - 40, theme.SMALL + 8, theme.INK)
+        theme.ink(font, batch, f"Tarikan {min(gl.round + 1, 3)} / 3", gx, gy - 40, theme.UI, theme.INK)
         colors = {"perfect": theme.GOLD, "good": theme.LEAF, "miss": theme.BERRY}
         for i in range(3):
             x = gx + i * 80
@@ -247,13 +247,13 @@ class MinigameScene(_Overlay):
             batch.rect(x + 4, py + 304, 56, 36, (*(colors[res] if res else (0.8, 0.7, 0.5)), 1) if res else (0.82, 0.72, 0.52, 1))
             if res:
                 theme.text_centered(font, batch, {"perfect": "Pas", "good": "Ok", "miss": "X"}[res], x + 32, py + 308,
-                                    theme.SMALL + 4, theme.CREAM)
+                                    theme.SMALL, theme.CREAM)
 
     # -- tomato --
     def _draw_tomato(self, batch, font, atlas, px, py, gl):
         left = max(0.0, gl.time_limit - gl.t)
         tx, tw, ty = px + 400, 260, py + PH - 62
-        theme.ink(font, batch, "Waktu", tx - 70, ty + 8, theme.SMALL + 4, theme.INK_DIM)
+        theme.ink(font, batch, "Waktu", tx - 70, ty + 8, theme.SMALL, theme.INK_DIM)
         nine(batch, "ui_barframe", tx, ty, tw, 36)
         fill = (tw - 24) * clamp01(left / gl.time_limit)
         batch.rect(tx + 12, ty + 12, fill, 12, (*(theme.LEAF if left > 5 else theme.BERRY), 1))
@@ -275,7 +275,7 @@ class MinigameScene(_Overlay):
                 theme.frame(batch, x - 44, y - 50, 88, 96, theme.GOLD, 0.6 + 0.4 * math.sin(self.t * 6), 4)
         for x, y, text, color, age in self.fx:
             theme.text_centered(font, batch, text, x, y - 30 - age * 40, theme.UI, color, clamp01((0.9 - age) / 0.3))
-        theme.ink(font, batch, f"Matang dipetik: {gl.good} / {gl.targets}", px + 48, py + PH - 40, theme.SMALL + 4, theme.INK)
+        theme.ink(font, batch, f"Matang dipetik: {gl.good} / {gl.targets}", px + 48, py + PH - 40, theme.SMALL, theme.INK)
 
     # -- result --
     def _draw_result(self, batch, font, atlas, px, py, gl):
@@ -299,13 +299,13 @@ class MinigameScene(_Overlay):
         if self.new_facts:
             fact = self.new_facts[0]
             more = f"  (+{len(self.new_facts) - 1} catatan lain)" if len(self.new_facts) > 1 else ""
-            body = font.wrap(fact.text, theme.SMALL + 4, PW - 200)
+            body = font.wrap(fact.text, theme.SMALL, PW - 200)
             ch = 76 + len(body) * 24
             fy = max(y + 18, py + PH - ch - 70)
             theme.panel(batch, px + 60, fy, PW - 120, ch, shadow=False)
             theme.text(font, batch, f"Catatan Tani baru: {fact.title}{more}", px + 90, fy + 20, theme.UI, theme.GOLD)
             for i, line in enumerate(body):
-                theme.text(font, batch, line, px + 90, fy + 54 + i * 24, theme.SMALL + 4, theme.CREAM, outline=False)
+                theme.text(font, batch, line, px + 90, fy + 54 + i * 24, theme.SMALL, theme.CREAM, outline=False)
         a = clamp01((self.rt - 0.9) / 0.3)
-        theme.ink(font, batch, "Spasi / klik: lanjut", cx - font.measure("Spasi / klik: lanjut", theme.SMALL + 4) / 2,
-                  py + PH - 44, theme.SMALL + 4, theme.INK, a * (0.6 + 0.4 * math.sin(self.rt * 5)))
+        theme.ink(font, batch, "Spasi / klik: lanjut", cx - font.measure("Spasi / klik: lanjut", theme.SMALL) / 2,
+                  py + PH - 44, theme.SMALL, theme.INK, a * (0.6 + 0.4 * math.sin(self.rt * 5)))

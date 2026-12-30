@@ -1,0 +1,194 @@
+{
+  "classifications": [
+    {
+      "id": "umbi",
+      "name": "Umbi-umbian",
+      "desc": "Komoditas penghasil umbi akar bernutrisi"
+    },
+    {
+      "id": "sayuran_buah",
+      "name": "Sayuran Buah",
+      "desc": "Komoditas hortikultura penghasil buah berulang"
+    }
+  ],
+  "soils": {
+    "gembur": {
+      "id": "gembur",
+      "name": "Lempung Gembur",
+      "base_fertility": 75,
+      "desc": "Seimbang dan cocok untuk hampir semua komoditas."
+    },
+    "humus": {
+      "id": "humus",
+      "name": "Humus Subur",
+      "base_fertility": 90,
+      "desc": "Kaya bahan organik, sangat cocok untuk sayuran buah."
+    },
+    "berpasir": {
+      "id": "berpasir",
+      "name": "Tanah Berpasir",
+      "base_fertility": 60,
+      "desc": "Drainase cepat, ideal untuk umbi-umbian."
+    }
+  },
+  "varieties": {
+    "lokal": {
+      "id": "lokal",
+      "name": "Lokal",
+      "grade": "C",
+      "quality_score": 65,
+      "quality_label": "Standar",
+      "germination_rate": 0.75,
+      "yield_min": 1,
+      "yield_max": 1,
+      "min_stars": 1,
+      "star_bonus": 0,
+      "pest_resistance": 0.45,
+      "disease_resistance": 0.50,
+      "water_need": 1,
+      "water_label": "Rendah",
+      "nutrient_need": 1,
+      "nutrient_label": "Rendah",
+      "min_fertility": 30,
+      "color": "#B8A084",
+      "desc": "Bibit warisan desa yang murah. Cocok saat modal terbatas, namun rawan gagal berkecambah dan hama."
+    },
+    "reguler": {
+      "id": "reguler",
+      "name": "Reguler",
+      "grade": "B",
+      "quality_score": 80,
+      "quality_label": "Baik",
+      "germination_rate": 0.88,
+      "yield_min": 1,
+      "yield_max": 2,
+      "min_stars": 1,
+      "star_bonus": 0,
+      "pest_resistance": 0.65,
+      "disease_resistance": 0.70,
+      "water_need": 1,
+      "water_label": "Sedang",
+      "nutrient_need": 2,
+      "nutrient_label": "Sedang",
+      "min_fertility": 50,
+      "color": "#6EB5E5",
+      "desc": "Bibit toko standar dengan keseimbangan harga, daya tumbuh, dan potensi hasil panen."
+    },
+    "unggul": {
+      "id": "unggul",
+      "name": "Unggul",
+      "grade": "A",
+      "quality_score": 92,
+      "quality_label": "Tinggi",
+      "germination_rate": 0.95,
+      "yield_min": 2,
+      "yield_max": 2,
+      "min_stars": 2,
+      "star_bonus": 0,
+      "pest_resistance": 0.85,
+      "disease_resistance": 0.85,
+      "water_need": 2,
+      "water_label": "Tinggi",
+      "nutrient_need": 3,
+      "nutrient_label": "Tinggi",
+      "min_fertility": 70,
+      "color": "#6CD458",
+      "desc": "Bibit hasil seleksi ketat. Tahan hama, hasil konsisten, namun butuh air dan nutrisi lebih tinggi."
+    },
+    "premium": {
+      "id": "premium",
+      "name": "Premium",
+      "grade": "S",
+      "quality_score": 98,
+      "quality_label": "Istimewa",
+      "germination_rate": 1.0,
+      "yield_min": 2,
+      "yield_max": 3,
+      "min_stars": 2,
+      "star_bonus": 1,
+      "pest_resistance": 0.95,
+      "disease_resistance": 0.95,
+      "water_need": 2,
+      "water_label": "Intensif",
+      "nutrient_need": 4,
+      "nutrient_label": "Intensif",
+      "min_fertility": 85,
+      "color": "#F9C754",
+      "desc": "Bibit bersertifikat terbaik. Dijamin berkecambah, sangat tahan penyakit, butuh perawatan intensif."
+    }
+  },
+  "commodities": {
+    "turnip": {
+      "id": "turnip",
+      "name": "Lobak",
+      "scientific": "Brassica rapa",
+      "classification_id": "umbi",
+      "sub_classification": "Sayuran Akar",
+      "produce": "turnip",
+      "icon": "icon_turnip",
+      "seed_icon": "icon_turnip_seed",
+      "base_sell": 22,
+      "cycle_days": 4,
+      "regrow_days": null,
+      "ideal_seasons": ["Semi", "Gugur"],
+      "tolerable_seasons": ["Dingin"],
+      "ideal_soils": ["gembur", "berpasir"],
+      "tolerable_soils": ["humus"],
+      "desc": "Umbi cepat tumbuh yang cocok untuk perputaran modal awal.",
+      "prices": {
+        "lokal": 7,
+        "reguler": 10,
+        "unggul": 18,
+        "premium": 28
+      }
+    },
+    "carrot": {
+      "id": "carrot",
+      "name": "Wortel",
+      "scientific": "Daucus carota",
+      "classification_id": "umbi",
+      "sub_classification": "Sayuran Akar",
+      "produce": "carrot",
+      "icon": "icon_carrot",
+      "seed_icon": "icon_carrot_seed",
+      "base_sell": 32,
+      "cycle_days": 5,
+      "regrow_days": null,
+      "ideal_seasons": ["Semi", "Gugur", "Dingin"],
+      "tolerable_seasons": ["Panas"],
+      "ideal_soils": ["berpasir", "gembur", "humus"],
+      "tolerable_soils": [],
+      "desc": "Komoditas umbi bernilai jual tinggi dengan masa tumbuh sedang.",
+      "prices": {
+        "lokal": 10,
+        "reguler": 14,
+        "unggul": 24,
+        "premium": 38
+      }
+    },
+    "tomato": {
+      "id": "tomato",
+      "name": "Tomat",
+      "scientific": "Solanum lycopersicum",
+      "classification_id": "sayuran_buah",
+      "sub_classification": "Hortikultura Berbuah",
+      "produce": "tomato",
+      "icon": "icon_tomato",
+      "seed_icon": "icon_tomato_seed",
+      "base_sell": 20,
+      "cycle_days": 7,
+      "regrow_days": 2,
+      "ideal_seasons": ["Semi", "Panas"],
+      "tolerable_seasons": ["Gugur"],
+      "ideal_soils": ["humus", "gembur"],
+      "tolerable_soils": [],
+      "desc": "Tanaman buah produktif yang dapat dipanen berulang setiap 2 malam disiram.",
+      "prices": {
+        "lokal": 15,
+        "reguler": 22,
+        "unggul": 36,
+        "premium": 55
+      }
+    }
+  }
+}

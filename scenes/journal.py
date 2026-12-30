@@ -9,6 +9,7 @@ from ui.widgets import ButtonStack
 
 PW, PH = 900, 520
 ROW = 48
+VISIBLE_ROWS = 7
 
 
 class JournalScene(_Overlay):
@@ -20,6 +21,7 @@ class JournalScene(_Overlay):
         self._open()
         self.facts = self.play.journal.all()
         self.sel = 0
+        self.scroll = 0
         self._last_mouse = None
         self.close_btn = ButtonStack(["Tutup"], width=180, height=52)
 
@@ -27,9 +29,16 @@ class JournalScene(_Overlay):
         w, h = self.game.gfx.ui_size
         return (w - PW) / 2, (h - PH) / 2 + self.drop.value * 420
 
-    def _row_rect(self, i):
+    def _sync_scroll(self):
+        if self.sel < self.scroll:
+            self.scroll = self.sel
+        elif self.sel >= self.scroll + VISIBLE_ROWS:
+            self.scroll = self.sel - VISIBLE_ROWS + 1
+        self.scroll = max(0, min(self.scroll, max(0, len(self.facts) - VISIBLE_ROWS)))
+
+    def _row_rect(self, vis_i):
         px, py = self._origin()
-        return px + 44, py + 96 + i * (ROW + 6), 310, ROW
+        return px + 44, py + 96 + vis_i * (ROW + 6), 310, ROW
 
     def update(self, dt):
         g, inp = self.game, self.game.input
@@ -40,21 +49,27 @@ class JournalScene(_Overlay):
             return
         px, py = self._origin()
         self.close_btn.place(px + PW - 44 - 90, py + PH - 30 - 52)
-        if inp.pressed("cancel") or self.close_btn.update(g, dt) is not None:
+        if inp.pressed("cancel") or inp.pressed("journal") or self.close_btn.update(g, dt) is not None:
             self.closing, self.t = True, 0.0
             return
         n = len(self.facts)
+        if not n:
+            return
         if inp.pressed("up"):
             self.sel = (self.sel - 1) % n
+            self._sync_scroll()
         if inp.pressed("down"):
             self.sel = (self.sel + 1) % n
+            self._sync_scroll()
+        if inp.scroll:
+            self.scroll = max(0, min(self.scroll - inp.scroll, max(0, n - VISIBLE_ROWS)))
         mx, my = g.mouse_ui()
         if (mx, my) != self._last_mouse:
             self._last_mouse = (mx, my)
-            for i in range(n):
-                x, y, w, h = self._row_rect(i)
+            for vis_i in range(min(VISIBLE_ROWS, n - self.scroll)):
+                x, y, w, h = self._row_rect(vis_i)
                 if x <= mx <= x + w and y <= my <= y + h:
-                    self.sel = i
+                    self.sel = self.scroll + vis_i
 
     def draw(self, gfx):
         g, play = self.game, self.play
@@ -70,8 +85,10 @@ class JournalScene(_Overlay):
         theme.ink(font, batch, count, px + PW - 48 - font.measure(count, theme.UI), py + 40, theme.UI, theme.INK_DIM)
         batch.rect(px + 44, py + 84, PW - 88, 3, (*theme.INK_DIM, 0.5))
 
-        for i, fact in enumerate(self.facts):
-            x, y, rw, rh = self._row_rect(i)
+        visible = self.facts[self.scroll:self.scroll + VISIBLE_ROWS]
+        for vis_i, fact in enumerate(visible):
+            i = self.scroll + vis_i
+            x, y, rw, rh = self._row_rect(vis_i)
             open_ = fact.id in unlocked
             sel = i == self.sel
             theme.button(batch, x, y, rw, rh, "hover" if sel else "normal", 1.0 if open_ else 0.55)
@@ -84,6 +101,9 @@ class JournalScene(_Overlay):
             theme.text(font, batch, label, x + (52 if fact.crop and open_ else 20), y + 11, theme.UI,
                        theme.GOLD if sel else theme.CREAM, 1.0 if open_ else 0.6)
 
+        if not self.facts:
+            self.close_btn.draw(g, batch, font)
+            return
         fact = self.facts[self.sel]
         tx, ty = px + 400, py + 104
         if fact.id in unlocked:

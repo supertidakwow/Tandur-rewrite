@@ -41,6 +41,18 @@ class SitScene(Scene):
         p.time += dt
         p.atmo.update(dt, g.clock.minutes)
         p.particles.update(dt)
+        minutes = g.clock.minutes
+        for npc in p.npcs:
+            npc.update(dt, p.map, minutes, p.player)
+        me = (round(p.player.gx), round(p.player.gy))
+        p.map.dynamic_blockers = {(round(n.gx), round(n.gy)) for n in p.npcs} - {me}
+        p._ctx.px, p._ctx.py, p._ctx.night, p._ctx.raining = p.player.gx, p.player.gy, p.atmo.night, p.atmo.raining
+        p._ctx.running = False
+        for critter in p.critters:
+            critter.update(dt, p.map, p._ctx)
+        for it in p.interactables:
+            if it.owner is not None:
+                it.gx, it.gy = it.owner.gx, it.owner.gy
         p.camera.follow(*p.player.world_position, 3.0, dt)
         if g.clock.minutes < DAY_END - 40:                 # never doze off into a forced midnight sleep
             g.clock.update(dt * TIME_SPEED)
@@ -65,5 +77,5 @@ class SitScene(Scene):
         for i, line in enumerate(self.lines):
             theme.text_centered(font, batch, line, w / 2, y + i * 34, theme.UI, theme.CREAM, a)
         clock = g.clock
-        theme.text_centered(font, batch, clock.clock_label, w / 2, 22 * k + 6, theme.SMALL + 4, theme.GOLD, a * 0.9)
-        theme.text_centered(font, batch, "E / Esc: berdiri", w / 2, h - BAR * k + 26, theme.SMALL + 2, theme.DIM, a * 0.8)
+        theme.text_centered(font, batch, clock.clock_label, w / 2, 22 * k + 6, theme.SMALL, theme.GOLD, a * 0.9)
+        theme.text_centered(font, batch, "E / Esc: berdiri", w / 2, h - BAR * k + 26, theme.SMALL, theme.DIM, a * 0.8)

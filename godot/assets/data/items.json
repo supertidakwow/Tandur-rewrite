@@ -1,0 +1,167 @@
+{
+  "turnip_seed_lokal": {
+    "name": "Benih Lobak Lokal",
+    "kind": "seed",
+    "buy": 7,
+    "icon": "icon_turnip_seed",
+    "crop": "turnip",
+    "variety": "lokal",
+    "desc": "Varietas Lokal (Grade C). Murah, namun daya kecambah 75%."
+  },
+  "turnip_seed": {
+    "name": "Benih Lobak",
+    "kind": "seed",
+    "buy": 10,
+    "icon": "icon_turnip_seed",
+    "crop": "turnip",
+    "variety": "reguler",
+    "desc": "Varietas Reguler (Grade B). Tanam di tanah kebun yang sudah dicangkul."
+  },
+  "turnip_seed_unggul": {
+    "name": "Benih Lobak Unggul",
+    "kind": "seed",
+    "buy": 18,
+    "icon": "icon_turnip_seed",
+    "crop": "turnip",
+    "variety": "unggul",
+    "desc": "Varietas Unggul (Grade A). Daya kecambah 95%, hasil stabil 2 per petak."
+  },
+  "turnip_seed_premium": {
+    "name": "Benih Lobak Premium",
+    "kind": "seed",
+    "buy": 28,
+    "icon": "icon_turnip_seed",
+    "crop": "turnip",
+    "variety": "premium",
+    "desc": "Varietas Premium (Grade S). Dijamin tumbuh, hasil 2-3 dan bonus mutu."
+  },
+  "carrot_seed_lokal": {
+    "name": "Benih Wortel Lokal",
+    "kind": "seed",
+    "buy": 10,
+    "icon": "icon_carrot_seed",
+    "crop": "carrot",
+    "variety": "lokal",
+    "desc": "Varietas Lokal (Grade C). Murah, namun daya kecambah 75%."
+  },
+  "carrot_seed": {
+    "name": "Benih Wortel",
+    "kind": "seed",
+    "buy": 14,
+    "icon": "icon_carrot_seed",
+    "crop": "carrot",
+    "variety": "reguler",
+    "desc": "Varietas Reguler (Grade B). Tanam di tanah kebun yang sudah dicangkul."
+  },
+  "carrot_seed_unggul": {
+    "name": "Benih Wortel Unggul",
+    "kind": "seed",
+    "buy": 24,
+    "icon": "icon_carrot_seed",
+    "crop": "carrot",
+    "variety": "unggul",
+    "desc": "Varietas Unggul (Grade A). Daya kecambah 95%, hasil stabil 2 per petak."
+  },
+  "carrot_seed_premium": {
+    "name": "Benih Wortel Premium",
+    "kind": "seed",
+    "buy": 38,
+    "icon": "icon_carrot_seed",
+    "crop": "carrot",
+    "variety": "premium",
+    "desc": "Varietas Premium (Grade S). Dijamin tumbuh, hasil 2-3 dan bonus mutu."
+  },
+  "tomato_seed_lokal": {
+    "name": "Benih Tomat Lokal",
+    "kind": "seed",
+    "buy": 15,
+    "icon": "icon_tomato_seed",
+    "crop": "tomato",
+    "variety": "lokal",
+    "desc": "Varietas Lokal (Grade C). Murah, namun daya kecambah 75%."
+  },
+  "tomato_seed": {
+    "name": "Benih Tomat",
+    "kind": "seed",
+    "buy": 22,
+    "icon": "icon_tomato_seed",
+    "crop": "tomato",
+    "variety": "reguler",
+    "desc": "Varietas Reguler (Grade B). Tanam di tanah kebun yang sudah dicangkul."
+  },
+  "tomato_seed_unggul": {
+    "name": "Benih Tomat Unggul",
+    "kind": "seed",
+    "buy": 36,
+    "icon": "icon_tomato_seed",
+    "crop": "tomato",
+    "variety": "unggul",
+    "desc": "Varietas Unggul (Grade A). Daya kecambah 95%, hasil stabil 2 per petak."
+  },
+  "tomato_seed_premium": {
+    "name": "Benih Tomat Premium",
+    "kind": "seed",
+    "buy": 55,
+    "icon": "icon_tomato_seed",
+    "crop": "tomato",
+    "variety": "premium",
+    "desc": "Varietas Premium (Grade S). Dijamin tumbuh, hasil 2-3 dan bonus mutu."
+  },
+  "turnip": {
+    "name": "Lobak",
+    "kind": "produce",
+    "sell": 22,
+    "desc": "Hasil panenmu. Jual ke Pak Darto di alun-alun."
+  },
+  "carrot": {
+    "name": "Wortel",
+    "kind": "produce",
+    "sell": 32,
+    "desc": "Hasil panenmu. Jual ke Pak Darto di alun-alun."
+  },
+  "tomato": {
+    "name": "Tomat",
+    "kind": "produce",
+    "sell": 20,
+    "desc": "Hasil panenmu. Jual ke Pak Darto di alun-alun."
+  },
+  "fertilizer": {
+    "name": "Pupuk Kompos",
+    "kind": "supply",
+    "buy": 12,
+    "icon": "icon_fertilizer",
+    "desc": "Menambah +30 nutrisi N/P/K tanah petak kebun untuk varietas bernutrisi tinggi."
+  },
+  "lime": {
+    "name": "Kapur Dolomit",
+    "kind": "supply",
+    "buy": 14,
+    "icon": "icon_lime",
+    "desc": "Menaikkan pH tanah masam (+0.8 hingga maks 7.2) menuju rentang ideal 6.0-7.0."
+  },
+  "mulch": {
+    "name": "Mulsa Organik",
+    "kind": "supply",
+    "buy": 15,
+    "icon": "icon_mulch",
+    "desc": "Menahan penguapan 50% selama 5 hari, menekan gulma, dan menstabilkan pH ke 6.5."
+  },
+  "irrigation": {
+    "name": "Unit Irigasi",
+    "kind": "supply",
+    "buy": 45,
+    "icon": "icon_irrigation",
+    "coming_soon": true,
+    "tech_level": 2,
+    "desc": "Otomatis menyiram diri & 4 petak tetangga (+) tiap pagi. (Segera hadir di Tech Level 2)"
+  },
+  "drainage": {
+    "name": "Unit Drainase",
+    "kind": "supply",
+    "buy": 40,
+    "icon": "icon_drainage",
+    "coming_soon": true,
+    "tech_level": 2,
+    "desc": "Membuang genangan berlebih diri & 4 petak tetangga (+). (Segera hadir di Tech Level 2)"
+  }
+}

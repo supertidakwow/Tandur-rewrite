@@ -63,6 +63,7 @@ def test_each_memory_counts_once():
 
 # ---------------------------------------------------------------- weather
 def test_weather_is_deterministic_and_follows_the_story():
+    assert weather_for(3, 1, "Semi", PROLOG) == "fog"                  # H-01: foggy prologue arrival
     assert weather_for(3, 1, "Semi", BERTAHAN) == "clear"                # a calm first morning
     assert weather_for(3, 9, "Semi", PROLOG) == "fog"
     assert all(weather_for(3, d, "Panas", KEMARAU) == "clear" for d in range(2, 40))   # no rain in the drought
@@ -121,3 +122,14 @@ def test_act_gated_quests_wait_for_their_act():
     assert q.status("q_drought") == "active" and q.status("q_falls") == "active"
     done, _ = q.notify("earn", 600)
     assert "q_drought" in [d.id for d in done]
+
+
+def test_lantern_quest_requires_lantern_memory():
+    s = GameState({"act": LENTERA})
+    q = QuestLog(ASSETS / "data" / "quests.json", s)
+    assert q.status("q_lantern") == "active"
+    done, _ = q.notify("memory", memory_id="tree")
+    assert "q_lantern" not in [d.id for d in done]
+    assert q.progress(q.defs["q_lantern"], 0)[0] == 0
+    done, _ = q.notify("memory", memory_id="lantern")
+    assert "q_lantern" in [d.id for d in done]

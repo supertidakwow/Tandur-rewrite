@@ -270,7 +270,7 @@ def generate_chunk(seed, cx, cy, biome=None, anchor_rect=None) -> GenChunk:
         scatter(flowers, rng.randint(8, 12), blocking=False)
 
     if biome == "meadow" and rng.random() < 0.5:
-        entities.append({"type": "critter", "x": ox + 11, "y": oy + 11, "count": rng.randint(1, 3), "radius": 3.0})
+        entities.append({"type": "critter", "kind": "chicken", "x": ox + 11, "y": oy + 11, "count": rng.randint(1, 3), "radius": 3.0})
 
     rows = ["".join(r) for r in g]
     if anchor_rect:

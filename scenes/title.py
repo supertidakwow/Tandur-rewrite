@@ -101,7 +101,7 @@ class TitleScene(Scene):
         if self.info and self.t >= 0.9:
             i = self.info
             line = f"Hari {i['day']}, Musim {i['season']}  |  {i['gold']} keping  |  utang {i['debt']}"
-            theme.text_centered(font, batch, line, cx, h - 74, theme.SMALL + 4, theme.GOLD, 0.9 * a)
+            theme.text_centered(font, batch, line, cx, h - 74, theme.SMALL, theme.GOLD, 0.9 * a)
         theme.text(font, batch, "W / S + Enter, atau klik", 22, h - 34, theme.SMALL, theme.CREAM, 0.75 * a)
         if self.starting:
             # iris wipe: four bars close in toward the centre

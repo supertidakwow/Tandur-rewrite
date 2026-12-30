@@ -25,6 +25,10 @@ class _Overlay(Scene):
 class PauseScene(_Overlay):
     PH = 350
 
+    def __init__(self, play=None):
+        super().__init__()
+        self.play = play
+
     def _mode_label(self):
         return "Minigame: selalu main" if self.game.state.get("mini_mode", "skip") == "always" else "Minigame: lewati jika ahli"
 
@@ -42,7 +46,7 @@ class PauseScene(_Overlay):
             if self.t > 0.28:
                 g.scenes.pop()
             return
-        if g.input.pressed("cancel") or g.input.pressed("inventory"):
+        if g.input.pressed("cancel"):
             self.closing, self.t = True, 0.0
             return
         choice = self.menu.update(g, dt)
@@ -53,7 +57,8 @@ class PauseScene(_Overlay):
             g.state.set("mini_mode", mode)
             self.menu.labels[1] = self._mode_label()
         elif choice == 2:
-            self.play.save_game(auto=True)
+            if self.play:
+                self.play.save_game(auto=True)
             from scenes.title import TitleScene
             g.scenes.replace(TitleScene())
 
@@ -71,7 +76,7 @@ class PauseScene(_Overlay):
         theme.text_centered(font, batch, "Jeda", w / 2, py + 34, theme.BODY, theme.CREAM)
         batch.rect(w / 2 - 70, py + 80, 140, 3, (*theme.GOLD, 1))
         self.menu.draw(g, batch, font, a)
-        theme.text_centered(font, batch, "G Tas   Q Misi   C Catatan   F5 Simpan", w / 2, py + ph - 50, theme.SMALL + 4, theme.CREAM)
+        theme.text_centered(font, batch, "G Tas   Q Misi   C Catatan   F5 Simpan", w / 2, py + ph - 50, theme.SMALL, theme.CREAM)
 
 
 class InventoryScene(_Overlay):
@@ -85,11 +90,18 @@ class InventoryScene(_Overlay):
         self._open()
         self.close_btn = ButtonStack(["Tutup"], width=200, height=54)
 
+    def _origin(self):
+        w, h = self.game.gfx.ui_size
+        pw = 6 * self.CELL + 5 * self.GAP + 120
+        ph = 3 * self.CELL + 2 * self.GAP + 270
+        return (w - pw) / 2, (h - ph) / 2 - 20 + self.drop.value * 420, pw, ph
+
     def update(self, dt):
         g = self.game
         self._tick(dt)
-        w, h = g.gfx.ui_size
-        self.close_btn.place(w / 2, h / 2 + 150)
+        w, _h = g.gfx.ui_size
+        _px, py, _pw, ph = self._origin()
+        self.close_btn.place(w / 2, py + ph - 100)
         if self.closing:
             if self.t > 0.28:
                 g.scenes.pop()
@@ -103,9 +115,7 @@ class InventoryScene(_Overlay):
         gfx.view_ui()
         w, h = gfx.ui_size
         batch.rect(0, 0, w, h, (0.03, 0.02, 0.05, 0.5 * (min(1.0, self.t / 0.2) if not self.closing else max(0.0, 1 - self.t / 0.25))))
-        off = self.drop.value * 420
-        pw, ph = 6 * self.CELL + 5 * self.GAP + 120, 3 * self.CELL + 2 * self.GAP + 270
-        px, py = (w - pw) / 2, (h - ph) / 2 - 20 + off
+        px, py, pw, ph = self._origin()
         theme.panel(batch, px, py, pw, ph, kind="paper")
         theme.ink(font, batch, "Tas", px + 44, py + 34, theme.BODY, theme.INK)
         coin = g.atlas["icon_coin"]
@@ -142,4 +152,10 @@ class InventoryScene(_Overlay):
         self.close_btn.draw(g, batch, font)
         if hovered:
             price = f"Jual: {hovered.sell} keping" if hovered.kind == "produce" else f"Beli: {hovered.buy} keping"
-            draw_tooltip(batch, font, mx, my, w, h, hovered.name, f"{hovered.desc}\n\n{price}")
+            extra = ""
+            if hovered.kind == "produce":
+                bd = play.inv.breakdown(hovered.id)
+                parts = [f"{s}* x{n}" for s, n in bd.items() if n]
+                if parts:
+                    extra = "\nMutu: " + ", ".join(parts)
+            draw_tooltip(batch, font, mx, my, w, h, hovered.name, f"{hovered.desc}{extra}\n\n{price}")

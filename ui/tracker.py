@@ -23,11 +23,11 @@ def tracker_lines(play):
     return lines
 
 
-def draw_tracker(gfx, font, atlas, play, _clock=0):
+def draw_tracker(gfx, font, atlas, play):
     lines = tracker_lines(play)
     if not lines:
         return
-    size = theme.SMALL + 4
+    size = theme.SMALL
     star = bool(play.storyline.current)
     w = max(font.measure(t, size) for t, _ in lines) + 44 + (26 if star else 0)
     h = 22 + len(lines) * 26
