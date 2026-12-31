@@ -5,12 +5,13 @@ signal toast_requested(text: String, icon: String)
 signal vn_event(event_name: String, args: Array)
 signal state_changed()
 signal hotbar_changed()
+signal planting_config_changed()
 
 const HOTBAR_CUSTOM_COUNT: int = 5
 const DEFAULT_HOTBAR_SLOTS: Array[String] = ["turnip_seed", "carrot_seed", "tomato_seed", "fertilizer", ""]
 
 const ENERGY_MAX: int = 100
-const ENERGY_COST: Dictionary = {"hoe": 3, "can": 2, "seed": 1}
+const ENERGY_COST: Dictionary = {"hoe": 3, "can": 2, "seed": 1, "seedling": 1}
 const FAINT_ENERGY: int = 60
 const MASTERY_STREAK: int = 3
 const DAY_REAL_SECONDS: float = 240.0
@@ -48,6 +49,7 @@ const INPUT_ACTIONS: Dictionary = {
 	"quests": [KEY_Q],
 	"journal": [KEY_C],
 	"land_panel": [KEY_L],
+	"planting_panel": [KEY_T],
 	"save_game": [KEY_F5],
 	"skip_vn": [KEY_CTRL],
 }
@@ -56,6 +58,7 @@ var sprites: SpriteDB
 var items: ItemSystem
 var seeds: SeedCatalog
 var storage: SeedStorage
+var nursery: NurserySystem
 var vn_lib: VNLibrary
 var saves: SaveSystem
 var sfx: SoundFX
@@ -115,6 +118,7 @@ func _setup_input_map() -> void:
 func _wire_services() -> void:
 	inv = ItemSystem.Inventory.new(items, state)
 	storage = SeedStorage.new(state)
+	nursery = NurserySystem.new(state)
 	debt = DebtSystem.new(state)
 	story = StorySystem.new(state)
 	quests = QuestSystem.new("res://assets/data/quests.json", state)
@@ -151,6 +155,8 @@ func new_game() -> void:
 		"seed_var_carrot": "reguler",
 		"seed_var_tomato": "reguler",
 		"seed_storage": {"level": 1, "freshness": {}},
+		"seed_nursery": {"level": 1, "slots": []},
+		"planting_config": PlantingTechniques.DEFAULT_CONFIG.duplicate(),
 		"water_supply": 100,
 		"water_refill_day": 0,
 		"hotbar_slots": DEFAULT_HOTBAR_SLOTS.duplicate(),
@@ -177,6 +183,9 @@ func load_game() -> bool:
 	state.get_or_add("seed_var_carrot", "reguler")
 	state.get_or_add("seed_var_tomato", "reguler")
 	state.get_or_add("seed_storage", {"level": 1, "freshness": {}})
+	state.get_or_add("seed_nursery", {"level": 1, "slots": []})
+	state.get_or_add("planting_config", PlantingTechniques.DEFAULT_CONFIG.duplicate())
+	state["planting_config"] = PlantingTechniques.sanitize_config(state["planting_config"])
 	state.get_or_add("water_supply", 100)
 	state.get_or_add("water_refill_day", 0)
 	state.get_or_add("hotbar_slots", DEFAULT_HOTBAR_SLOTS.duplicate())
@@ -189,6 +198,21 @@ func load_game() -> bool:
 		sfx.set_muted(bool(state.get("sound_muted", false)))
 	state_changed.emit()
 	return true
+
+
+func planting_config() -> Dictionary:
+	var clean: Dictionary = PlantingTechniques.sanitize_config(state.get(PlantingTechniques.STATE_KEY, PlantingTechniques.DEFAULT_CONFIG))
+	state[PlantingTechniques.STATE_KEY] = clean
+	return clean
+
+
+func set_planting_config(patch: Dictionary) -> void:
+	var cur: Dictionary = planting_config().duplicate()
+	for k in patch.keys():
+		cur[k] = patch[k]
+	state[PlantingTechniques.STATE_KEY] = PlantingTechniques.sanitize_config(cur)
+	planting_config_changed.emit()
+	state_changed.emit()
 
 
 func get_var(key: String, default_val: Variant = false) -> Variant:
@@ -296,7 +320,8 @@ func set_hotbar_slot(custom_idx: int, item_id: String) -> bool:
 		slots[existing_idx] = prev
 	slots[custom_idx] = item_id
 	var idef: Dictionary = items.get_item(item_id)
-	if str(idef.get("kind", "")) == "seed":
+	var kind_eq: String = str(idef.get("kind", ""))
+	if kind_eq == "seed" or kind_eq == "seedling":
 		var cid: String = str(idef.get("crop", ""))
 		var vid: String = str(idef.get("variety", "reguler"))
 		if not cid.is_empty() and vid in SeedCatalog.VARIETY_ORDER:

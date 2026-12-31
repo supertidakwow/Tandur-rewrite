@@ -17,7 +17,8 @@
 | [GAMEPLAY_SYSTEMS.md](./GAMEPLAY_SYSTEMS.md) | Sistem waktu & kalender, mekanika bertani, ekonomi & utang, minigame panen, progresi cerita/babak/ending, dunia chunk prosedural, AI NPC, dan hewan |
 | [VN_AND_DATA.md](./VN_AND_DATA.md) | Spesifikasi bahasa skrip `.vn`, arsitektur runtime visual novel, daftar event/variabel, indeks 39 skrip `.vn`, dan skema JSON di `assets/` |
 | [TOOLS_AND_TESTING.md](./TOOLS_AND_TESTING.md) | Pipeline generator aset PyCairo (`gen_assets.py` & `cairo_assets.py`), generator peta (`gen_map.py`), alat screenshot (`snap.py`), panduan `pytest`, dan resep menambah konten |
-| [GODOT_PORT.md](./GODOT_PORT.md) | Dokumentasi lengkap port Godot 4.6.3: fondasi, Seed & Variety Management, agronomi & penyimpanan bibit, Click-to-Move & VN scrollable, serta Manajemen Lahan & Tanah |
+| [GODOT_PORT.md](./GODOT_PORT.md) | Dokumentasi lengkap port Godot 4.6.3: fondasi, Seed & Variety Management, agronomi & penyimpanan bibit, Click-to-Move & VN scrollable, Manajemen Lahan & Tanah, serta Teknik Penanaman |
+| [PLANTING_TECHNIQUES.md](./PLANTING_TECHNIQUES.md) | Laporan implementasi 12 poin **3. Planting Techniques** pada port Godot: persemaian, tanam pindah, aturan realistis ketat, pola, tumpang sari, rotasi, UI/UX, dan hasil QA |
 
 ---
 

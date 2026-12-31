@@ -128,13 +128,14 @@ func _run_shots() -> void:
 	await _save_shot("08_journal_overlay.png")
 	play.journal_overlay.close()
 
-	# 9. InventoryOverlay (Tas & Atur Hotbar 1-7)
+	# 9. InventoryOverlay (Tas & Atur Hotbar 1-7 + tab kategori)
 	Game.inv.add("turnip_seed", 4, 1)
 	Game.inv.add("carrot_seed", 2, 1)
 	Game.inv.add("turnip", 3, 2)
 	Game.inv.add("tomato", 5, 3)
 	Game.inv.add("lime", 2, 1)
 	Game.inv.add("mulch", 2, 1)
+	Game.inv.add("tomato_seedling_unggul", 2, 1)
 	play.inv_overlay.open(Game.inv)
 	await _save_shot("09_inventory_overlay.png")
 	play.inv_overlay.close()
@@ -209,6 +210,53 @@ func _run_shots() -> void:
 	play.land_overlay.open(play.farm, LandManagementOverlay.TAB_SHOP)
 	await _save_shot("16_land_shop.png")
 	play.land_overlay.close()
+
+	# 17. PlantingTechniquesOverlay (Tab Persemaian & Tanam Pindah)
+	Game.inv.add("tomato_seed_unggul", 3, 1)
+	Game.inv.add("carrot_seed_lokal", 2, 1)
+	Game.nursery.sow(Game.inv, "tomato", "unggul")
+	Game.nursery.water_slot(0, Game.state)
+	Game.nursery.sow(Game.inv, "turnip", "reguler")
+	Game.nursery.sow(Game.inv, "carrot", "lokal")
+	Game.nursery.end_day(11, "Semi", "clear", Game.seeds, Game.storage)
+	Game.nursery.sow(Game.inv, "tomato", "premium")
+	Game.nursery.slots()[1]["ready"] = true
+	play.planting_overlay.open(play.farm, PlantingTechniquesOverlay.TAB_NURSERY, Vector2i(14, 24))
+	await _save_shot("17_planting_nursery.png")
+	play.planting_overlay.close()
+
+	# 18. PlantingTechniquesOverlay (Tab Atur Teknik & Rekomendasi)
+	Game.set_planting_config({"spacing": "rapat", "depth": "dalam", "seed_count": 3, "pattern": "zigzag", "show_guide": true})
+	play.farm.plots[Vector2i(15, 24)]["moisture"] = 92
+	play.farm.plots[Vector2i(15, 24)]["nut_n"] = 35
+	play.farm.plots[Vector2i(15, 24)]["nut_p"] = 35
+	play.farm.plots[Vector2i(15, 24)]["nut_k"] = 35
+	FarmField.sync_fertility(play.farm.plots[Vector2i(15, 24)])
+	play.planting_overlay.open(play.farm, PlantingTechniquesOverlay.TAB_TECHNIQUE, Vector2i(15, 24), "turnip", "lokal")
+	await _save_shot("18_planting_config.png")
+	play.planting_overlay.close()
+
+	# 19. PlantingTechniquesOverlay (Tab Pola, Tumpang Sari, Monokultur & Rotasi 10x6)
+	play.farm.till(15, 25)
+	play.farm.plant(15, 25, "tomato", true, "unggul", Game.planting_config())
+	play.farm.till(16, 25)
+	play.farm.plant(16, 25, "turnip", true, "reguler", {"spacing": "sedang", "depth": "sedang", "seed_count": 1, "pattern": "zigzag"})
+	play.farm.till(14, 25)
+	play.farm.transplant(14, 25, "tomato", true, "unggul", {"spacing": "lebar", "depth": "sedang", "pattern": "zigzag"})
+	play.planting_overlay.open(play.farm, PlantingTechniquesOverlay.TAB_ANALYSIS, Vector2i(15, 25))
+	await _save_shot("19_planting_analysis.png")
+	play.planting_overlay.close()
+
+	# 20. Dunia Kebun dengan Bedengan Semai (15,22), panduan pola zigzag, aura tumpang sari & Pill Teknik HUD
+	play.selected_slot = 2
+	play.hud.set_selected(2)
+	play.player.gx = 15.0
+	play.player.gy = 24.2
+	play.player.facing = "down"
+	play._cam_pos = play.player.world_position()
+	play.camera.position = play._cam_pos
+	await _wait_frames(12)
+	await _save_shot("20_farm_planting_world.png")
 
 	print("[QA] DONE -> ", _out_dir)
 	get_tree().quit(0)

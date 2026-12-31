@@ -287,6 +287,128 @@ func _build_synthetic() -> void:
 		ld.set_pixel(pt.x, pt.y, t_wat)
 	_cache["icon_land"] = ImageTexture.create_from_image(ld)
 
+	# Ikon sintetis 16x16 untuk Teknik Penanaman (baki semai kayu + 3 tunas hijau)
+	var pl := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	pl.fill(Color(0, 0, 0, 0))
+	var p_out := Color(0.16, 0.10, 0.05, 1.0)
+	var p_wood := Color(0.58, 0.38, 0.20, 1.0)
+	var p_hi := Color(0.74, 0.52, 0.30, 1.0)
+	var p_soil := Color(0.28, 0.19, 0.12, 1.0)
+	var p_leaf := Color(0.36, 0.78, 0.28, 1.0)
+	var p_lhi := Color(0.62, 0.92, 0.44, 1.0)
+	for y in range(8, 14):
+		for x in range(1, 15):
+			if y == 8 or y == 13 or x == 1 or x == 14:
+				pl.set_pixel(x, y, p_out)
+			elif y == 9:
+				pl.set_pixel(x, y, p_soil if (x > 2 and x < 13) else p_hi)
+			elif y == 10:
+				pl.set_pixel(x, y, p_hi)
+			else:
+				pl.set_pixel(x, y, p_wood)
+	for sx in [4, 8, 11]:
+		pl.set_pixel(sx, 7, p_leaf)
+		pl.set_pixel(sx, 6, p_leaf)
+		pl.set_pixel(sx - 1, 5, p_lhi)
+		pl.set_pixel(sx + 1, 5, p_leaf)
+		pl.set_pixel(sx, 4, p_lhi)
+	_cache["icon_planting"] = ImageTexture.create_from_image(pl)
+
+	# Ikon sintetis 16x16 untuk Bibit Siap Pindah (3 komoditas dengan aksen warna berbeda)
+	var seedling_defs := [
+		["icon_turnip_seedling", Color(0.84, 0.52, 0.88, 1.0), Color(0.95, 0.88, 0.96, 1.0)],
+		["icon_carrot_seedling", Color(0.95, 0.54, 0.18, 1.0), Color(1.00, 0.74, 0.36, 1.0)],
+		["icon_tomato_seedling", Color(0.90, 0.28, 0.24, 1.0), Color(1.00, 0.52, 0.42, 1.0)],
+	]
+	for sd in seedling_defs:
+		var si := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		si.fill(Color(0, 0, 0, 0))
+		var s_out := Color(0.16, 0.10, 0.05, 1.0)
+		var s_pot := Color(0.62, 0.40, 0.22, 1.0)
+		var s_pdk := Color(0.42, 0.26, 0.14, 1.0)
+		var s_soil := Color(0.28, 0.18, 0.11, 1.0)
+		var s_acc: Color = sd[1]
+		var s_ahi: Color = sd[2]
+		var s_lf := Color(0.32, 0.76, 0.26, 1.0)
+		var s_lhi := Color(0.58, 0.92, 0.44, 1.0)
+		# Pot tanah / plug semai
+		for y in range(9, 15):
+			var x0: int = 4 if y <= 10 else 5
+			var x1: int = 11 if y <= 10 else 10
+			for x in range(x0, x1 + 1):
+				if y == 9 or y == 14 or x == x0 or x == x1:
+					si.set_pixel(x, y, s_out)
+				elif y == 10:
+					si.set_pixel(x, y, s_soil)
+				elif x >= 9:
+					si.set_pixel(x, y, s_pdk)
+				else:
+					si.set_pixel(x, y, s_pot)
+		# Tunas & batang muda
+		for pt in [Vector2i(7, 8), Vector2i(8, 8), Vector2i(7, 7), Vector2i(8, 6), Vector2i(7, 5)]:
+			si.set_pixel(pt.x, pt.y, s_lf)
+		for pt in [Vector2i(6, 5), Vector2i(5, 4), Vector2i(6, 4)]:
+			si.set_pixel(pt.x, pt.y, s_lhi)
+		for pt in [Vector2i(9, 5), Vector2i(10, 4), Vector2i(9, 4)]:
+			si.set_pixel(pt.x, pt.y, s_lf)
+		# Pita/emblem warna komoditas di pot
+		si.set_pixel(7, 12, s_ahi)
+		si.set_pixel(8, 12, s_acc)
+		si.set_pixel(7, 11, s_acc)
+		si.set_pixel(8, 11, s_acc)
+		_cache[str(sd[0])] = ImageTexture.create_from_image(si)
+
+	# Sprite dunia 32x24 untuk Bedengan Semai (objek fisik di utara pagar kebun)
+	var sb := Image.create(32, 24, false, Image.FORMAT_RGBA8)
+	sb.fill(Color(0, 0, 0, 0))
+	var sb_out := Color(0.14, 0.09, 0.05, 1.0)
+	var sb_wd := Color(0.56, 0.36, 0.19, 1.0)
+	var sb_whi := Color(0.72, 0.50, 0.29, 1.0)
+	var sb_wdk := Color(0.38, 0.23, 0.12, 1.0)
+	var sb_soil := Color(0.28, 0.18, 0.11, 1.0)
+	var sb_sd := Color(0.21, 0.13, 0.08, 1.0)
+	var sb_lf := Color(0.34, 0.78, 0.28, 1.0)
+	var sb_lhi := Color(0.60, 0.92, 0.44, 1.0)
+	# Kaki meja kayu
+	for y in range(16, 22):
+		for lx in [5, 6, 25, 26]:
+			sb.set_pixel(lx, y, sb_out if (lx == 5 or lx == 26 or y == 21) else sb_wdk)
+	# Rangka kotak baki semai
+	for y in range(10, 18):
+		for x in range(3, 29):
+			if y == 10 or y == 17 or x == 3 or x == 28:
+				sb.set_pixel(x, y, sb_out)
+			elif y == 11 or y == 12:
+				sb.set_pixel(x, y, sb_whi if y == 11 else sb_wd)
+			elif y >= 15:
+				sb.set_pixel(x, y, sb_wdk)
+			else:
+				sb.set_pixel(x, y, sb_wd)
+	# Permukaan tanah semai
+	for y in range(7, 11):
+		for x in range(4, 28):
+			if y == 7:
+				sb.set_pixel(x, y, sb_out)
+			elif x == 4 or x == 27:
+				sb.set_pixel(x, y, sb_out)
+			else:
+				sb.set_pixel(x, y, sb_sd if ((x + y) % 3 == 0) else sb_soil)
+	# Sekat kayu bambu & 4 rumpun bibit semai
+	for divx in [10, 16, 22]:
+		for y in range(8, 11):
+			sb.set_pixel(divx, y, sb_whi)
+	for cx in [7, 13, 19, 25]:
+		sb.set_pixel(cx, 7, sb_lf)
+		sb.set_pixel(cx, 6, sb_lf)
+		sb.set_pixel(cx - 1, 5, sb_lhi)
+		sb.set_pixel(cx + 1, 5, sb_lf)
+		sb.set_pixel(cx, 4, sb_lhi)
+	# Papan nama kecil sisi kanan depan
+	sb.set_pixel(15, 13, sb_whi)
+	sb.set_pixel(16, 13, sb_whi)
+	sb.set_pixel(17, 13, sb_whi)
+	_cache["seedbed"] = ImageTexture.create_from_image(sb)
+
 
 func _load_meta() -> void:
 	if not FileAccess.file_exists(META_PATH):
@@ -308,6 +430,8 @@ func has_sprite(name: String) -> bool:
 func get_anchor(name: String) -> Vector2:
 	if name == "missing":
 		return Vector2(8, 14)
+	if name == "seedbed":
+		return Vector2(16, 18)
 	if _meta.has(name):
 		var a: Array = _meta[name].get("anchor", [0, 0])
 		if a.size() >= 2:

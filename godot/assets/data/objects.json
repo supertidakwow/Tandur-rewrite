@@ -65,5 +65,6 @@
   "shrine": {"sprite": "shrine", "category": "decor", "footprint": [1, 1], "blocking": true, "lit": "shrine_on"},
   "coop": {"sprite": "coop", "category": "building", "footprint": [1, 1], "blocking": true},
   "barn": {"sprite": "barn", "category": "building", "footprint": [3, 2], "blocking": true},
-  "hut": {"sprite": "hut", "category": "building", "footprint": [2, 1], "blocking": true}
+  "hut": {"sprite": "hut", "category": "building", "footprint": [2, 1], "blocking": true},
+  "seedbed": {"sprite": "seedbed", "category": "decor", "footprint": [1, 1], "blocking": true}
 }

@@ -58,6 +58,8 @@ var foam_points: Array[Vector2] = []
 var current_tint: Color = Color.WHITE
 var camera_center: Vector2 = Vector2.ZERO
 var view_size: Vector2 = Vector2(640, 360)
+var show_pattern_guide: bool = false
+var active_pattern: String = "bebas"
 
 var _mat: ShaderMaterial
 var _halo_layer: _HaloOverlay
@@ -530,6 +532,25 @@ func _draw() -> void:
 			var def: Dictionary = o["def"]
 			items.append([float(o["depth"]), 1, "sprite", _object_sprite_name(def, int(o["x"]), int(o["y"])), wp_o.x, wp_o.y, Color.WHITE, false, _sway(float(def["sway"]), int(o["x"]), int(o["y"]))])
 
+	# Panduan Pola Penanaman tipis di atas lahan kebun (14..23, 24..29)
+	if show_pattern_guide and active_pattern != "bebas":
+		for gy_p in range(24, 30):
+			for gx_p in range(14, 24):
+				var wp_g: Vector2 = Iso.grid_to_world(float(gx_p), float(gy_p))
+				if wp_g.x < left - 24.0 or wp_g.x > right + 24.0 or wp_g.y < top - 24.0 or wp_g.y > bottom + 24.0:
+					continue
+				var z: int = PlantingTechniques.pattern_zone(gx_p, gy_p, active_pattern)
+				var zcol: Color = Color(0.98, 0.80, 0.28, 0.24) if z == 0 else Color(0.32, 0.88, 0.56, 0.24)
+				var bcol: Color = Color(0.98, 0.84, 0.36, 0.52) if z == 0 else Color(0.38, 0.94, 0.62, 0.52)
+				var gpts := PackedVector2Array([
+					Vector2(wp_g.x, wp_g.y - 7.0),
+					Vector2(wp_g.x + 14.0, wp_g.y),
+					Vector2(wp_g.x, wp_g.y + 7.0),
+					Vector2(wp_g.x - 14.0, wp_g.y),
+				])
+				draw_colored_polygon(gpts, zcol)
+				draw_polyline(PackedVector2Array([gpts[0], gpts[1], gpts[2], gpts[3], gpts[0]]), bcol, 1.0)
+
 	# Tanah tercangkul, overlay agronomi lahan & tanaman
 	if farm != null:
 		for key in farm.plots.keys():
@@ -586,18 +607,49 @@ func _draw() -> void:
 				var st: int = int(pl["stage"])
 				var v_id: String = str(pl.get("variety", "reguler"))
 				var status_s: String = str(pl.get("status", ""))
+				var sp_mode: String = str(pl.get("spacing", "sedang"))
+				var sc_n: int = int(pl.get("seed_count", 1))
+				var csys: Dictionary = farm.cropping_system_at(key, active_pattern)
+				var ck: String = str(csys["kind"])
+				# Aura hijau tipis sinergi Tumpang Sari penuh (beda klasifikasi)
+				if ck == "intercrop_class":
+					var ic_a: float = 0.30 + 0.10 * sin(world_time * 3.0 + float(key.x * 2 + key.y))
+					var ipts := PackedVector2Array([
+						Vector2(wp_p.x, wp_p.y - 6.5),
+						Vector2(wp_p.x + 12.0, wp_p.y),
+						Vector2(wp_p.x, wp_p.y + 6.5),
+						Vector2(wp_p.x - 12.0, wp_p.y),
+					])
+					draw_polyline(PackedVector2Array([ipts[0], ipts[1], ipts[2], ipts[3], ipts[0]]), Color(0.42, 0.96, 0.52, ic_a), 1.0)
+				# Penanda pot/tanah tipis saat baru tanam pindah
+				if str(pl.get("method", "direct")) == "transplant" and bool(pl.get("transplant_fresh", false)):
+					draw_rect(Rect2(roundf(wp_p.x) - 3.0, roundf(wp_p.y) - 1.0, 6.0, 2.5), Color(0.76, 0.54, 0.32, 0.9))
+				# Tunas ekstra visual untuk kepadatan (jumlah benih & jarak)
+				if st <= 1 and sc_n >= 2:
+					var dx_sp: float = 3.0 if sp_mode == "rapat" else (6.0 if sp_mode == "lebar" else 4.5)
+					draw_rect(Rect2(roundf(wp_p.x - dx_sp) - 1.0, roundf(wp_p.y) - 2.0, 2.0, 2.0), Color(0.44, 0.84, 0.34, 0.95))
+					if sc_n >= 3:
+						draw_rect(Rect2(roundf(wp_p.x + dx_sp) - 1.0, roundf(wp_p.y) - 1.0, 2.0, 2.0), Color(0.56, 0.92, 0.42, 0.95))
 				var crop_tint: Color = Color.WHITE
 				if status_s == "pest":
 					crop_tint = Color(1.15, 0.72, 0.62)
 				elif status_s == "disease":
 					crop_tint = Color(1.05, 1.02, 0.62)
+				elif int(pl.get("stress_days", 0)) > 0 or bool(pl.get("transplant_shock", false)):
+					crop_tint = Color(1.10, 0.86, 0.68)
 				elif v_id == "lokal":
 					crop_tint = Color(0.93, 0.91, 0.86)
 				elif v_id == "unggul":
 					crop_tint = Color(0.94, 1.06, 0.94)
 				elif v_id == "premium":
 					crop_tint = Color(1.08, 1.02, 0.84)
-				items.append([float(key.x + key.y), 1, "sprite", "crop_%s_%d" % [pl["crop"], st], wp_p.x, wp_p.y, crop_tint, false, _sway(0.7, key.x, key.y) if st > 0 else 0.0, status_s])
+				var warn_tag: String = status_s
+				if warn_tag.is_empty():
+					if int(pl.get("stress_days", 0)) > 0 or bool(pl.get("transplant_shock", false)) or bool(pl.get("forked_root", false)):
+						warn_tag = "stress"
+					elif ck == "monoculture":
+						warn_tag = "mono"
+				items.append([float(key.x + key.y), 1, "sprite", "crop_%s_%d" % [pl["crop"], st], wp_p.x, wp_p.y, crop_tint, false, _sway(0.7, key.x, key.y) if st > 0 else 0.0, warn_tag])
 
 	# Kursor tile (tanah datar langsung, di bukit digambar di atas bloknya)
 	if player != null and player.has_path():
@@ -665,9 +717,17 @@ func _draw() -> void:
 		elif kind_it == "sprite":
 			_draw_sprite(it[3], float(it[4]), float(it[5]), it[6], bool(it[7]), float(it[8]))
 			if it.size() >= 10 and not str(it[9]).is_empty():
-				var ind_col: Color = Color(0.95, 0.30, 0.25) if str(it[9]) == "pest" else Color(0.95, 0.86, 0.22)
-				draw_rect(Rect2(roundf(float(it[4])) - 2.0, roundf(float(it[5])) - 22.0, 4.0, 4.0), Color(0.08, 0.04, 0.02))
-				draw_rect(Rect2(roundf(float(it[4])) - 1.0, roundf(float(it[5])) - 21.0, 2.0, 2.0), ind_col)
+				var tag_s: String = str(it[9])
+				var ind_col: Color = Color(0.95, 0.30, 0.25)
+				if tag_s == "disease":
+					ind_col = Color(0.95, 0.86, 0.22)
+				elif tag_s == "stress":
+					ind_col = Color(0.98, 0.56, 0.16)
+				elif tag_s == "mono":
+					ind_col = Color(0.84, 0.62, 0.34)
+				var ox_ind: float = 4.0 if tag_s == "mono" else -2.0
+				draw_rect(Rect2(roundf(float(it[4])) + ox_ind, roundf(float(it[5])) - 22.0, 4.0, 4.0), Color(0.08, 0.04, 0.02))
+				draw_rect(Rect2(roundf(float(it[4])) + ox_ind + 1.0, roundf(float(it[5])) - 21.0, 2.0, 2.0), ind_col)
 		elif kind_it == "critter":
 			var cr: CritterEntity = it[3]
 			var cp: Vector2 = cr.world_position()

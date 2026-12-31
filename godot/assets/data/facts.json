@@ -5,5 +5,9 @@
   "carrot_perfect": {"title": "Wortel dan Mata",  "crop": "carrot", "text": "Wortel kaya beta-karoten. Tubuh mengubahnya menjadi vitamin A yang baik untuk kesehatan mata."},
   "tomato_first":   {"title": "Memetik Tomat",    "crop": "tomato", "text": "Tomat dipetik saat sudah merah karena sudah matang dan manis. Tomat hijau belum matang, rasanya asam dan keras."},
   "tomato_perfect": {"title": "Panen Berkala",    "crop": "tomato", "text": "Tomat berbuah terus-menerus. Memetik buah yang matang secara berkala membuat tanaman terus berbunga dan berbuah."},
-  "block_first":    {"title": "Menanam Berkelompok", "crop": null, "text": "Menanam berkelompok memudahkan menyiram dan memanen. Tetap beri jarak agar akar tanaman tidak berebut air dan makanan."}
+  "block_first":    {"title": "Menanam Berkelompok", "crop": null, "text": "Menanam berkelompok memudahkan menyiram dan memanen. Tetap beri jarak agar akar tanaman tidak berebut air dan makanan."},
+  "nursery_first":        {"title": "Persemaian Bibit", "crop": null, "text": "Menyemai di baki atau bedengan semai memberi kelembapan stabil sehingga daya kecambah meningkat +15% dan bibit tumbuh lebih seragam sebelum dipindahkan."},
+  "transplant_first":     {"title": "Tanam Pindah (Transplanting)", "crop": "tomato", "text": "Sayuran buah seperti tomat cocok ditanam pindah saat berdaun muda agar langsung memasuki Tahap 1. Siram segera setelah pindah tanam; umbi lebih peka jika tanah belum gembur Lv.2."},
+  "intercrop_first":      {"title": "Sinergi Tumpang Sari", "crop": null, "text": "Menanam komoditas beda klasifikasi (Umbi dan Sayuran Buah) berdampingan membantu menekan hama, menghemat serapan NPK, dan meningkatkan mutu hasil panen."},
+  "rotation_class_first": {"title": "Rotasi Antar Klasifikasi", "crop": null, "text": "Menggilir umbi dengan sayuran buah di petak yang sama mencegah kelelahan tanah, menstabilkan pH, dan memulihkan nutrisi N/P/K lebih baik dibanding menanam satu jenis terus-menerus."}
 }

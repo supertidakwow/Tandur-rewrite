@@ -79,7 +79,7 @@ func is_equippable(item_id: String) -> bool:
 	if bool(def.get("coming_soon", false)):
 		return false
 	var k: String = str(def.get("kind", ""))
-	return k == "seed" or k == "supply"
+	return k == "seed" or k == "seedling" or k == "supply"
 
 
 func bag_defs() -> Array[Dictionary]:
@@ -87,6 +87,24 @@ func bag_defs() -> Array[Dictionary]:
 	for id in order:
 		if not bool(items[id].get("coming_soon", false)):
 			out.append(items[id])
+	return out
+
+
+func bag_defs_by_category(cat: String = "all") -> Array[Dictionary]:
+	if cat.is_empty() or cat == "all":
+		return bag_defs()
+	var out: Array[Dictionary] = []
+	for id in order:
+		var def: Dictionary = items[id]
+		if bool(def.get("coming_soon", false)):
+			continue
+		var k: String = str(def.get("kind", ""))
+		if cat == "seed" and k == "seed":
+			out.append(def)
+		elif cat == "seedling" and k == "seedling":
+			out.append(def)
+		elif cat == "other" and (k == "produce" or k == "supply"):
+			out.append(def)
 	return out
 
 

@@ -102,3 +102,20 @@ Seluruh 12 mekanika pengelolaan lahan dan tanah diimplementasikan pada petak `fa
   - Backend simulasi `FarmField` (`has_irrigation`, `has_drainage`, `install_irrigation()`, `install_drainage()`) tetap dipertahankan agar siap aktif saat sistem Tech Level 2 dibuka.
   - Di sisi data (`items.json`), `ItemSystem`, `InventoryOverlay`, dan `LandManagementOverlay`, keduanya dikunci sebagai **Tech Level 2 (Coming Soon)** — tidak bisa dibeli, tidak muncul di `Tas`, tidak bisa dipasang ke hotbar, dan tampil dengan kartu terkunci `Segera Hadir (Tech Lv.2)` di tab `Toko Sarana Lahan`.
   - Sarana lahan aktif di Tech Level 1: **`Pupuk Kompos`**, **`Kapur Dolomit`**, dan **`Mulsa Organik`**.
+
+---
+
+## 7. Planting Techniques (Teknik Penanaman)
+
+Seluruh 12 poin daftar cek **3. Planting Techniques** diimplementasikan pada port Godot (tersedia mulai Tech Lv.1, kecuali upgrade kapasitas persemaian Lv.2/Lv.3). Laporan teknis lengkap tersedia di [`PLANTING_TECHNIQUES.md`](./PLANTING_TECHNIQUES.md).
+
+- **Persemaian & Tanam Pindah ([`nursery_system.gd`](../godot/scripts/core/nursery_system.gd))**: 3 tingkat baki/bedengan (*Baki Semai Kayu* 6 slot gratis → *Bedengan Bambu* 12 slot `120` keping → *Rumah Semai Mini* 18 slot `320` keping), `-1` air/slot atau hujan otomatis, matang 1 malam (Umbi) / 2 malam (Tomat) dengan bonus kecambah **`+15%`**, menghasilkan **12 SKU `seedling`** (terisolasi dari `SeedStorage`). Tanam pindah dimulai pada `stage = 1`, `germinated = true`.
+- **Pengaturan Teknik & Rekomendasi ([`planting_techniques.gd`](../godot/scripts/core/planting_techniques.gd))**: jarak (`rapat`/`sedang`/`lebar`), kedalaman (`dangkal`/`sedang`/`dalam`), jumlah benih (`1–3`), pola (`bebas`/`baris`/`zigzag`/`blok`), mesin rekomendasi berbasis varietas & kondisi lahan (`recommend()` / `evaluate_fit()`), serta lokalisasi nama komoditas (`crop_name_id()`).
+- **Aturan Realistis Ketat & Sistem Pertanaman ([`farm.gd`](../godot/scripts/world/farm.gd))**: evaluasi `pre_evap_moist` untuk busuk/kering (`dalam > 90%` gagal total, `> 80%` `-40%`, `dangkal < 25%`/kemarau `-40%`), layu kepadatan (`3 benih + rapat` di kesuburan `< 45%`), layu pindah tanam kering (`< 35%` tanpa siram), risiko umbi bercabang (`till_stage < 2`: 25% gagal & `-1` hasil), evaluasi tetangga ortogonal (`intercrop_class` `-15%` hama, `×0.80` NPK, `+1★`; `intercrop_crop` `-6%`, `×0.92`; `monoculture` `+12%`, `×1.15` spasial), serta rotasi 3 siklus (`crop_history`: beda klasifikasi `+8 N/P/K` & pH `0.1`, satu klasifikasi `+5 N/P/K`).
+- **UI/UX & Dunia**:
+  - Overlay **`Teknik Penanaman` (`T`)** ([`planting_techniques_overlay.gd`](../godot/scripts/ui/planting_techniques_overlay.gd), `1160×660`, 3 tab: *Persemaian*, *Atur Teknik*, *Pola & Rotasi*) dengan split scrollbox di Tab 0 dan kolom kiri ringkas tanpa scroll di Tab 1.
+  - **Quick Menu HUD** 4 tombol (`G`/`B`/`L`/`T`), `_tech_bar` klik-langsung di atas hotbar (`-152..-112`), `_tool_tag` dinaikkan (`-200..-156`), dan `_plot_panel` tinggi dinamis (`reset_size()`).
+  - **`Tas & Atur Hotbar` (`G`)** diperlebar (`760×600`) dengan 4 tab kategori (`Semua`, `Benih`, `Bibit Pindah`, `Hasil & Sarana`), `ScrollContainer`, dan `CenterContainer` grid 6 kolom.
+  - Objek fisik `seedbed` + entitas `@nursery` di `(15, 22)` ([`objects.json`](../godot/assets/data/objects.json): **68** objek), **32** item total (**30** aktif), **11** fakta jurnal ([`facts.json`](../godot/assets/data/facts.json): `+nursery_first`, `+transplant_first`, `+intercrop_first`, `+rotation_class_first`), dan overlay agronomi baru di [`world_view.gd`](../godot/scripts/world/world_view.gd).
+- **Verifikasi**: suite headless `run_tests.gd` lulus **`6148 lulus, 0 gagal`**; `visual_qa.tscn` menghasilkan **20 screenshot (`1280×720`)** dengan tangkapan kunci `09`, `17`–`20` terverifikasi visual.
+

@@ -46,6 +46,7 @@ func _run_all() -> void:
 	_test_seed_catalog_and_varieties(limits, sprites_db)
 	_test_land_and_soil_management(limits, sprites_db)
 	_test_inventory_hotbar_system(game_node)
+	_test_planting_techniques(limits, sprites_db, game_node)
 	_test_vn_parser_and_runtime()
 	_test_all_shipped_vn_scripts(limits, sprites_db)
 	_test_save_system_m03()
@@ -70,7 +71,7 @@ func _test_iso() -> void:
 
 func _test_map_data(limits: Dictionary) -> void:
 	var defs: Dictionary = MapData.load_object_defs("res://assets/data/objects.json")
-	_check(defs.size() == 67, "jumlah definisi objek harus 67, dapat %d" % defs.size())
+	_check(defs.size() == 68, "jumlah definisi objek harus 68, dapat %d" % defs.size())
 	var m := MapData.new()
 	_check(m.load_map("res://assets/maps/farm.json", defs, limits), "farm.json gagal dimuat: " + m.error)
 	_check(m.is_walkable(float(m.spawn.x), float(m.spawn.y)), "spawn harus walkable")
@@ -353,8 +354,8 @@ func _test_seed_catalog_and_varieties(limits: Dictionary, sprites_db: SpriteDB) 
 func _test_land_and_soil_management(limits: Dictionary, sprites_db: SpriteDB) -> void:
 	var db := ItemSystem.new()
 	db.load_from_file("res://assets/data/items.json")
-	_check(db.all_defs().size() == 20, "items.json harus berisi 20 item (dapat %d)" % db.all_defs().size())
-	_check(db.bag_defs().size() == 18, "bag_defs() harus berisi 18 item (tanpa coming_soon)")
+	_check(db.all_defs().size() == 32, "items.json harus berisi 32 item (dapat %d)" % db.all_defs().size())
+	_check(db.bag_defs().size() == 30, "bag_defs() harus berisi 30 item (tanpa coming_soon)")
 	_check(db.is_coming_soon("irrigation") and db.is_coming_soon("drainage"), "irigasi & drainase harus coming_soon")
 	_check(not db.is_coming_soon("fertilizer") and not db.is_coming_soon("lime") and not db.is_coming_soon("mulch"), "pupuk/kapur/mulsa harus aktif")
 	var inv_lock := ItemSystem.Inventory.new(db, {"gold": 500})
@@ -521,6 +522,184 @@ func _test_inventory_hotbar_system(game_node: Node) -> void:
 	_check(int(game_node.quick_equip_to_hotbar("mulch")) == 4, "quick_equip mengisi slot kosong 4")
 	_check(int(game_node.quick_equip_to_hotbar("mulch")) == 4, "quick_equip item terpasang mengembalikan indexnya")
 	_check(int(game_node.quick_equip_to_hotbar("turnip")) == -2, "quick_equip produce mengembalikan -2")
+	for ic_p in ["icon_planting", "icon_turnip_seedling", "icon_carrot_seedling", "icon_tomato_seedling", "seedbed"]:
+		_check(game_node.sprites.has_sprite(ic_p), "sprite teknik penanaman hilang: " + ic_p)
+	_check(bool(game_node.set_hotbar_slot(4, "tomato_seedling_unggul")), "pasang tomato_seedling_unggul ke hotbar")
+	_check(game_node.get_active_variety("tomato") == "unggul", "equip seedling menyinkronkan seed_var_tomato")
+	_check(game_node.items.bag_defs_by_category("seedling").size() == 12, "filter kategori seedling berisi 12 SKU")
+	_check(game_node.items.bag_defs_by_category("seed").size() == 12, "filter kategori seed berisi 12 SKU")
+	_check(game_node.items.bag_defs_by_category("other").size() == 6, "filter kategori other (produce+supply aktif) berisi 6 item")
+	game_node.new_game()
+
+
+func _test_planting_techniques(limits: Dictionary, sprites_db: SpriteDB, game_node: Node) -> void:
+	game_node.new_game()
+	var db := ItemSystem.new()
+	db.load_from_file("res://assets/data/items.json")
+	var cat := SeedCatalog.new()
+	cat.load_from_file("res://assets/data/seeds.json")
+	var defs: Dictionary = MapData.load_object_defs("res://assets/data/objects.json")
+	var m := MapData.new()
+	m.load_map("res://assets/maps/farm.json", defs, limits)
+	var crops: Dictionary = FarmField.load_crops("res://assets/data/crops.json")
+
+	# 1. Persemaian (NurserySystem): sow, siram, hujan auto-siram, upgrade Lv.1->2->3, matang 1h/2h, panen seedling
+	var nst: Dictionary = {"gold": 500, "water_supply": 50}
+	var inv_n := ItemSystem.Inventory.new(db, nst)
+	var ns := NurserySystem.new(nst)
+	inv_n.add("turnip_seed_unggul", 2, 1)
+	inv_n.add("tomato_seed_premium", 2, 1)
+	_check(ns.capacity() == 6 and ns.level() == 1, "nursery default Lv.1 6 slot")
+	_check(bool(ns.sow(inv_n, "turnip", "unggul")["ok"]), "sow Lobak Unggul ke baki semai")
+	_check(bool(ns.sow(inv_n, "tomato", "premium")["ok"]), "sow Tomat Premium ke baki semai")
+	_check(inv_n.count("turnip_seed_unggul") == 1 and inv_n.count("tomato_seed_premium") == 1, "sow mengurangi stok benih")
+	_check(bool(ns.water_slot(0, nst)["ok"]) and int(nst["water_supply"]) == 49, "water_slot kurangi 1 water_supply")
+	_check(bool(ns.water_all(nst)["ok"]) and int(nst["water_supply"]) == 48, "water_all siram sisa slot aktif (-1 air)")
+	var nr1: Dictionary = ns.end_day(101, "Semi", "clear", cat, null)
+	_check(int(nr1["ready_new"]) == 1 and bool(ns.slots()[0]["ready"]) and not bool(ns.slots()[1]["ready"]), "Lobak matang 1 malam, Tomat butuh 2 malam")
+	var cr0: Dictionary = ns.collect_slot(0, inv_n)
+	_check(bool(cr0["ok"]) and str(cr0["seedling_id"]) == "turnip_seedling_unggul" and inv_n.count("turnip_seedling_unggul") == 1, "panen semai pertahankan varietas")
+	var nr2: Dictionary = ns.end_day(102, "Semi", "rain", cat, null)
+	_check(int(nr2["ready_new"]) == 1 and bool(ns.slots()[1]["ready"]), "hujan otomatis menyiram persemaian sehingga Tomat matang")
+	var cr_all: Dictionary = ns.collect_all_ready(inv_n)
+	_check(int(cr_all["count"]) == 1 and inv_n.count("tomato_seedling_premium") == 1, "collect_all_ready ambil Tomat Premium")
+	_check(bool(ns.upgrade(inv_n)["ok"]) and ns.capacity() == 12 and ns.level() == 2, "upgrade nursery Lv.2 (12 slot)")
+	_check(bool(ns.upgrade(inv_n)["ok"]) and ns.capacity() == 18 and ns.level() == 3, "upgrade nursery Lv.3 (18 slot)")
+	_check(not bool(ns.upgrade(inv_n)["ok"]), "upgrade nursery Lv.4 ditolak")
+	_check(sprites_db.get_anchor("seedbed") == Vector2(16, 18), "anchor seedbed tetap (16,18)")
+
+	# 2. SeedStorage tidak ikut menghitung/menyusutkan seedling
+	var st_only := SeedStorage.new({})
+	var inv_ss := ItemSystem.Inventory.new(db, {"gold": 0})
+	inv_ss.add("tomato_seedling_premium", 5, 1)
+	_check(st_only.total_stored(inv_ss, cat) == 0, "SeedStorage tidak menghitung seedling")
+
+	# 3. Tanam Pindah (transplant): mulai Tahap 1, layu tanpa siram di tanah kering <35%, umbi di Lv.1 bercabang/gagal
+	var f_tr := FarmField.new(m, crops, cat)
+	f_tr.till(14, 24)
+	f_tr.till(14, 24)
+	var tr_tom: Dictionary = f_tr.transplant(14, 24, "tomato", true, "premium", {"spacing": "sedang", "depth": "sedang", "pattern": "bebas"})
+	_check(bool(tr_tom["ok"]) and int(f_tr.plots[Vector2i(14, 24)]["stage"]) == 1 and bool(f_tr.plots[Vector2i(14, 24)]["germinated"]), "transplant mulai Tahap 1 & germinated=true")
+	f_tr.plots[Vector2i(14, 24)]["moisture"] = 25
+	f_tr.plots[Vector2i(14, 24)]["watered"] = false
+	f_tr.end_day(201, "Semi", "clear")
+	_check(f_tr.plots[Vector2i(14, 24)]["crop"] == null and int(f_tr.last_end_day_report["transplant_withered"]) == 1, "bibit pindah tidak disiram di tanah <35% langsung layu")
+
+	var f_umbi := FarmField.new(m, crops, cat)
+	f_umbi.till(16, 25) # hanya Lv.1!
+	f_umbi.transplant(16, 25, "turnip", true, "reguler")
+	f_umbi.water(16, 25)
+	var survived_forked: bool = false
+	var withered_umbi: bool = false
+	for sd in range(1, 30):
+		var fu_i := FarmField.new(m, crops, cat)
+		fu_i.till(16, 25)
+		fu_i.transplant(16, 25, "turnip", true, "reguler")
+		fu_i.water(16, 25)
+		fu_i.end_day(sd * 17, "Semi", "clear")
+		if fu_i.plots[Vector2i(16, 25)]["crop"] == null:
+			withered_umbi = true
+		elif bool(fu_i.plots[Vector2i(16, 25)]["forked_root"]):
+			survived_forked = true
+			fu_i.plots[Vector2i(16, 25)]["stage"] = 3
+			var hf: Dictionary = fu_i.harvest(16, 25, 1)
+			_check(bool(hf["forked_root"]), "harvest laporkan forked_root pada umbi Lv.1")
+	_check(survived_forked and withered_umbi, "umbi tanam pindah di Lv.1 memicu risiko gagal 25% & forked_root")
+
+	# 4. Pengaturan Jumlah Benih, Kedalaman ekstrem (busuk >90%), dan Kepadatan 3b+Rapat <45%
+	var f_sc := FarmField.new(m, crops, cat)
+	f_sc.till(17, 25)
+	var inv_sc := ItemSystem.Inventory.new(db, {"gold": 0})
+	inv_sc.add("turnip_seed", 2, 1)
+	var cfg3 := {"spacing": "rapat", "depth": "sedang", "seed_count": 3, "pattern": "bebas"}
+	_check(f_sc.preview(inv_sc, "seed", "turnip", 17, 25, "reguler", cfg3) == "bad", "preview tolak seed_count=3 bila stok 2")
+	_check(not bool(f_sc.use_tool(inv_sc, "seed", "turnip", 17, 25, "reguler", cfg3)["ok"]), "use_tool tolak seed_count=3 bila stok 2")
+	inv_sc.add("turnip_seed", 2, 1) # sekarang 4
+	_check(bool(f_sc.use_tool(inv_sc, "seed", "turnip", 17, 25, "reguler", cfg3)["ok"]) and inv_sc.count("turnip_seed") == 1, "use_tool potong 3 benih")
+
+	var f_rot_d := FarmField.new(m, crops, cat)
+	f_rot_d.till(18, 25)
+	f_rot_d.plant(18, 25, "turnip", true, "premium", {"spacing": "sedang", "depth": "dalam", "seed_count": 1, "pattern": "bebas"})
+	f_rot_d.plots[Vector2i(18, 25)]["moisture"] = 95
+	f_rot_d.water(18, 25)
+	f_rot_d.end_day(301, "Semi", "rain")
+	_check(f_rot_d.plots[Vector2i(18, 25)]["crop"] == null and int(f_rot_d.last_end_day_report["depth_failed"]) == 1, "tanam Dalam di genangan >90% pasti busuk")
+
+	var f_oc := FarmField.new(m, crops, cat)
+	f_oc.till(19, 25)
+	f_oc.plots[Vector2i(19, 25)]["nut_n"] = 30
+	f_oc.plots[Vector2i(19, 25)]["nut_p"] = 30
+	f_oc.plots[Vector2i(19, 25)]["nut_k"] = 30
+	FarmField.sync_fertility(f_oc.plots[Vector2i(19, 25)])
+	f_oc.plant(19, 25, "turnip", true, "reguler", {"spacing": "rapat", "depth": "sedang", "seed_count": 3, "pattern": "bebas"})
+	f_oc.water(19, 25)
+	f_oc.end_day(401, "Semi", "clear")
+	_check(f_oc.plots[Vector2i(19, 25)]["crop"] != null and int(f_oc.plots[Vector2i(19, 25)]["stress_days"]) == 1, "3b+Rapat <45% malam 1 = stress_days 1")
+	f_oc.water(19, 25)
+	f_oc.end_day(402, "Semi", "clear")
+	_check(f_oc.plots[Vector2i(19, 25)]["crop"] == null and int(f_oc.last_end_day_report["overcrowded_withered"]) == 1, "3b+Rapat <45% malam 2 = layu")
+
+	# 5. Pola Penanaman, Tumpang Sari (Umbi <-> Sayuran Buah), & Monokultur
+	var f_sp := FarmField.new(m, crops, cat)
+	for pt in [Vector2i(15, 25), Vector2i(16, 25), Vector2i(17, 25)]:
+		f_sp.till(pt.x, pt.y)
+		f_sp.plant(pt.x, pt.y, "turnip", true, "reguler", {"pattern": "baris"})
+	_check(bool(PlantingTechniques.evaluate_tile_pattern(f_sp, Vector2i(16, 25), "baris")["matched"]), "evaluasi pola baris cocok")
+	f_sp.till(16, 24)
+	f_sp.plant(16, 24, "tomato", true, "reguler", {"pattern": "zigzag"})
+	var cs_ic: Dictionary = f_sp.cropping_system_at(Vector2i(16, 25))
+	_check(str(cs_ic["kind"]) == "intercrop_class" and int(cs_ic["star_bonus"]) == 1 and float(cs_ic["npk_mult"]) < 0.85 and float(cs_ic["pest_mod"]) < -0.1, "sinergi tumpang sari beda klasifikasi aktif")
+
+	var f_mn := FarmField.new(m, crops, cat)
+	for pt in [Vector2i(19, 26), Vector2i(18, 26), Vector2i(20, 26), Vector2i(19, 25)]:
+		f_mn.till(pt.x, pt.y)
+		f_mn.plant(pt.x, pt.y, "turnip", true, "reguler")
+	var cs_mn: Dictionary = f_mn.cropping_system_at(Vector2i(19, 26))
+	_check(str(cs_mn["kind"]) == "monoculture" and bool(cs_mn["is_spatial_mono"]) and float(cs_mn["pest_mod"]) > 0.0, "monokultur spasial terdeteksi (3 tetangga sama)")
+
+	# 6. Rotasi 3 siklus: antar klasifikasi (+8 NPK + pH stabil) vs sesama klasifikasi (+5 NPK)
+	var f_rot := FarmField.new(m, crops, cat)
+	f_rot.till(15, 27)
+	f_rot.plots[Vector2i(15, 27)]["nut_n"] = 50
+	f_rot.plots[Vector2i(15, 27)]["nut_p"] = 50
+	f_rot.plots[Vector2i(15, 27)]["nut_k"] = 50
+	f_rot.plots[Vector2i(15, 27)]["soil_ph"] = 6.0
+	FarmField.sync_fertility(f_rot.plots[Vector2i(15, 27)])
+	f_rot.plant(15, 27, "turnip", true, "reguler")
+	f_rot.plots[Vector2i(15, 27)]["crop"] = null
+	var r_cls: Dictionary = f_rot.plant(15, 27, "tomato", true, "reguler")
+	_check(str(r_cls["rotation_kind"]) == "class" and int(f_rot.plots[Vector2i(15, 27)]["nut_n"]) == 58 and is_equal_approx(float(f_rot.plots[Vector2i(15, 27)]["soil_ph"]), 6.1), "rotasi antar klasifikasi beri +8 NPK & stabilisasi pH")
+	f_rot.plots[Vector2i(15, 27)]["crop"] = null
+	f_rot.plant(15, 27, "carrot", true, "reguler")
+	f_rot.plots[Vector2i(15, 27)]["crop"] = null
+	f_rot.plant(15, 27, "turnip", true, "reguler")
+	var hist: Array = f_rot.plots[Vector2i(15, 27)]["crop_history"]
+	_check(hist.size() == 3 and hist[0] == "tomato" and hist[2] == "turnip", "crop_history menyimpan maks 3 siklus terbaru")
+
+	# 7. Rekomendasi Varietas & Kondisi Lahan
+	var rec_sand: Dictionary = PlantingTechniques.recommend("carrot", "lokal", {"moisture": 25, "soil_fertility": 40, "till_stage": 1}, Vector2i(22, 25), "Panas", true, cat)
+	_check(str(rec_sand["method"]) == "direct" and str(rec_sand["depth"]) == "dalam" and str(rec_sand["spacing"]) == "lebar" and int(rec_sand["seed_count"]) == 1, "rekomendasi lahan berpasir kering miskin tepat")
+	var rec_tom: Dictionary = PlantingTechniques.recommend("tomato", "unggul", {"moisture": 72, "soil_fertility": 90, "till_stage": 2}, Vector2i(14, 24), "Semi", false, cat)
+	_check(str(rec_tom["method"]) == "transplant" and str(rec_tom["depth"]) == "dangkal", "rekomendasi tomat humus lembap tepat")
+	var fit_bad: Dictionary = PlantingTechniques.evaluate_fit({"spacing": "rapat", "depth": "dalam", "seed_count": 3, "pattern": "bebas"}, "direct", "turnip", "lokal", {"moisture": 95, "soil_fertility": 30, "till_stage": 1}, Vector2i(15, 24), "Semi", false, cat)
+	_check(str(fit_bad["label"]) == "Kurang" and (fit_bad["warnings"] as Array).size() >= 2, "evaluate_fit deteksi kombinasi berbahaya")
+
+	# 8. Roundtrip save/load v1 (seed_nursery, planting_config, crop_history & atribut plot)
+	var saved_arr: Array = f_rot.to_dict()
+	var f_reload := FarmField.new(m, crops, cat)
+	f_reload.load_dict(saved_arr)
+	var p_rl: Dictionary = f_reload.plots[Vector2i(15, 27)]
+	_check((p_rl["crop_history"] as Array).size() == 3 and str(p_rl["method"]) == "direct", "roundtrip FarmField pertahankan crop_history & method")
+	game_node.set_planting_config({"spacing": "lebar", "depth": "dalam", "seed_count": 2, "pattern": "zigzag", "show_guide": true})
+	var snap_pt: Dictionary = {
+		"version": 1,
+		"state": game_node.state.duplicate(true),
+		"clock": {"day": 3, "minutes": 420.0},
+		"farm": saved_arr,
+		"world": {"seed": 1, "revealed": []},
+		"player": [15.0, 24.0],
+	}
+	_check(SaveSystem.validate_snapshot(snap_pt), "SaveSystem terima snapshot lengkap teknik penanaman")
 	game_node.new_game()
 
 
@@ -765,7 +944,7 @@ func _test_minigames_m02_and_journal() -> void:
 	_check(tp3.done and int(tp3.result["stars"]) == 3 and bool(tp3.result["bonus"]), "tomato blok 3* bonus")
 
 	var j := JournalSystem.new("res://assets/data/facts.json", {})
-	_check(j.all_facts().size() == 7, "facts.json berisi 7 fakta")
+	_check(j.all_facts().size() == 11, "facts.json berisi 11 fakta")
 	for crop in ["turnip", "carrot", "tomato"]:
 		for st_n in [1, 3]:
 			var g := HarvestMinigames.create(crop, true, 1)

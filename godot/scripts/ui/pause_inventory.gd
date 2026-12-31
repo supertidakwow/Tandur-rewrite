@@ -149,6 +149,8 @@ class InventoryOverlay extends CanvasLayer:
 	var _selected_hotbar_idx: int = -1
 	var _status_msg: String = ""
 	var _status_col: Color = UITheme.INK_DIM
+	var _category: String = "all"
+	var _cat_btns: Array[Button] = []
 
 	func _ready() -> void:
 		layer = 25
@@ -162,19 +164,19 @@ class InventoryOverlay extends CanvasLayer:
 		dim.color = Color(0.03, 0.02, 0.05, 0.54)
 		_root.add_child(dim)
 
-		var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 20)
+		var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 18)
 		panel.anchor_left = 0.5
 		panel.anchor_right = 0.5
 		panel.anchor_top = 0.5
 		panel.anchor_bottom = 0.5
-		panel.offset_left = -350
-		panel.offset_right = 350
-		panel.offset_top = -280
-		panel.offset_bottom = 280
+		panel.offset_left = -380
+		panel.offset_right = 380
+		panel.offset_top = -300
+		panel.offset_bottom = 300
 		_root.add_child(panel)
 
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 10)
+		vb.add_theme_constant_override("separation", 8)
 		panel.add_child(vb)
 
 		var header := HBoxContainer.new()
@@ -194,17 +196,43 @@ class InventoryOverlay extends CanvasLayer:
 		_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		header.add_child(_gold_lbl)
 
+		var cat_row := HBoxContainer.new()
+		cat_row.add_theme_constant_override("separation", 8)
+		cat_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_child(cat_row)
+		_cat_btns.clear()
+		for cpair in [["all", "Semua"], ["seed", "Benih"], ["seedling", "Bibit Pindah"], ["other", "Hasil & Sarana"]]:
+			var cb: Button = UITheme.make_button(str(cpair[1]), Game.sprites, UITheme.SMALL, Vector2(150, 34))
+			var cap_cat: String = str(cpair[0])
+			cb.pressed.connect(func() -> void:
+				_category = cap_cat
+				Game.sfx.play("click")
+				_rebuild()
+			)
+			cat_row.add_child(cb)
+			_cat_btns.append(cb)
+
 		var div := ColorRect.new()
 		div.color = Color(UITheme.INK_DIM.r, UITheme.INK_DIM.g, UITheme.INK_DIM.b, 0.5)
 		div.custom_minimum_size = Vector2(0, 2)
 		vb.add_child(div)
 
+		var grid_scroll := ScrollContainer.new()
+		grid_scroll.custom_minimum_size = Vector2(0, 232)
+		grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		grid_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		vb.add_child(grid_scroll)
+
+		var grid_center := CenterContainer.new()
+		grid_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid_scroll.add_child(grid_center)
+
 		_grid = GridContainer.new()
 		_grid.columns = COLS
 		_grid.add_theme_constant_override("h_separation", 8)
 		_grid.add_theme_constant_override("v_separation", 8)
-		_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		vb.add_child(_grid)
+		grid_center.add_child(_grid)
 
 		var hb_div := ColorRect.new()
 		hb_div.color = Color(UITheme.INK_DIM.r, UITheme.INK_DIM.g, UITheme.INK_DIM.b, 0.35)
@@ -394,10 +422,23 @@ class InventoryOverlay extends CanvasLayer:
 		_hotbar_slot_panels.clear()
 		if _inv_ref == null:
 			return
+		var cat_keys := ["all", "seed", "seedling", "other"]
+		for ci in range(_cat_btns.size()):
+			var active_c: bool = (_category == cat_keys[ci])
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0.28, 0.54, 0.24) if active_c else Color(0.36, 0.25, 0.16)
+			sb.border_color = UITheme.GOLD if active_c else Color(0.56, 0.42, 0.28)
+			sb.set_border_width_all(2)
+			sb.set_content_margin_all(4)
+			sb.set_corner_radius_all(6)
+			_cat_btns[ci].add_theme_stylebox_override("normal", sb)
+			_cat_btns[ci].add_theme_stylebox_override("hover", sb)
+			_cat_btns[ci].add_theme_color_override("font_color", UITheme.GOLD if active_c else UITheme.CREAM)
 		_gold_lbl.text = Game.fmt_num(_inv_ref.gold())
-		var all_items: Array[Dictionary] = _inv_ref.db.bag_defs()
+		var all_items: Array[Dictionary] = _inv_ref.db.bag_defs_by_category(_category)
+		var slot_total: int = maxi(COLS * ROWS, ceili(float(all_items.size()) / float(COLS)) * COLS)
 		var equipped_slots: Array[String] = Game.hotbar_slots()
-		for idx in range(COLS * ROWS):
+		for idx in range(slot_total):
 			var sp := PanelContainer.new()
 			sp.custom_minimum_size = Vector2(CELL, CELL)
 			var has_item_here: bool = idx < all_items.size()
@@ -415,7 +456,8 @@ class InventoryOverlay extends CanvasLayer:
 					_on_bag_slot_click(cap_item, ev.button_index)
 			)
 			var count: int = _inv_ref.count(item_id)
-			var se: Dictionary = Game.seeds.get_entry(item_id) if (item["kind"] == "seed" and Game.seeds != null) else {}
+			var ikind: String = str(item.get("kind", ""))
+			var se: Dictionary = Game.seeds.get_entry_for_item(item_id) if ((ikind == "seed" or ikind == "seedling") and Game.seeds != null) else {}
 			var vcol: Color = se.get("color", Color.WHITE) if not se.is_empty() else Color.WHITE
 			var holder := Control.new()
 			holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -432,7 +474,8 @@ class InventoryOverlay extends CanvasLayer:
 			holder.add_child(ic)
 
 			if not se.is_empty():
-				var glbl: Label = UITheme.make_label(str(se["grade"]), UITheme.SMALL, vcol, true)
+				var g_txt: String = ("P" + str(se["grade"])) if ikind == "seedling" else str(se["grade"])
+				var glbl: Label = UITheme.make_label(g_txt, UITheme.SMALL, UITheme.LEAF if ikind == "seedling" else vcol, true)
 				glbl.position = Vector2(2, -2)
 				glbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				holder.add_child(glbl)
@@ -519,7 +562,8 @@ class InventoryOverlay extends CanvasLayer:
 			else:
 				var hdef: Dictionary = Game.items.get_item(sid)
 				var hcnt: int = _inv_ref.count(sid)
-				var hse: Dictionary = Game.seeds.get_entry(sid) if (str(hdef.get("kind", "")) == "seed" and Game.seeds != null) else {}
+				var hkind: String = str(hdef.get("kind", ""))
+				var hse: Dictionary = Game.seeds.get_entry_for_item(sid) if ((hkind == "seed" or hkind == "seedling") and Game.seeds != null) else {}
 				var hcol: Color = hse.get("color", Color.WHITE) if not hse.is_empty() else Color.WHITE
 				var hic := TextureRect.new()
 				hic.texture = Game.sprites.get_tex(str(hdef.get("icon", "icon_fertilizer")))
@@ -531,9 +575,10 @@ class InventoryOverlay extends CanvasLayer:
 				hic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				hholder.add_child(hic)
 				if not hse.is_empty():
-					var hglbl: Label = UITheme.make_label(str(hse["grade"]), UITheme.SMALL, hcol, true)
-					hglbl.position = Vector2(28, -2)
-					hglbl.size = Vector2(22, 16)
+					var hg_txt: String = ("P" + str(hse["grade"])) if hkind == "seedling" else str(hse["grade"])
+					var hglbl: Label = UITheme.make_label(hg_txt, UITheme.SMALL, UITheme.LEAF if hkind == "seedling" else hcol, true)
+					hglbl.position = Vector2(24, -2)
+					hglbl.size = Vector2(26, 16)
 					hglbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 					hglbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 					hholder.add_child(hglbl)
@@ -560,7 +605,8 @@ class InventoryOverlay extends CanvasLayer:
 			if p.get_global_rect().has_point(mp):
 				var item: Dictionary = entry["item"]
 				var body: String = str(item["desc"])
-				if item["kind"] == "produce":
+				var ek: String = str(item["kind"])
+				if ek == "produce":
 					var bd: Dictionary = _inv_ref.breakdown(item["id"])
 					var star_parts: Array[String] = []
 					for s in [1, 2, 3]:
@@ -570,6 +616,17 @@ class InventoryOverlay extends CanvasLayer:
 					if not star_parts.is_empty():
 						body += "\n\nMutu: " + ", ".join(star_parts)
 					body += "\nJual dasar: %d keping" % int(item["sell"])
+				elif ek == "seedling":
+					var se_l: Dictionary = Game.seeds.get_entry_for_item(str(item["id"])) if Game.seeds != null else {}
+					if not se_l.is_empty():
+						body += "\n\nKlasifikasi: %s\nVariasi: %s (Grade %s)\nMutu: %s (%d) | Hasil: %s/petak\nMulai di Tahap 1 saat ditanam pindah." % [
+							str(se_l["classification_name"]),
+							str(se_l["variety_name"]),
+							str(se_l["grade"]),
+							str(se_l["quality_label"]),
+							int(se_l["quality_score"]),
+							Game.seeds.yield_label(str(se_l["variety_id"])),
+						]
 				else:
 					var se: Dictionary = Game.seeds.get_entry(str(item["id"])) if Game.seeds != null else {}
 					if not se.is_empty():

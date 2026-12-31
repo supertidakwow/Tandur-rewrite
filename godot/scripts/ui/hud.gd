@@ -41,6 +41,8 @@ var _quick_panel: PanelContainer
 var _quick_buttons: Array[Dictionary] = []
 var _tool_tag: PanelContainer
 var _tool_tag_lbl: Label
+var _tech_bar: PanelContainer
+var _tech_bar_lbl: Label
 var _tag_timer: float = 99.0
 var _hint_box: VBoxContainer
 var _tooltip_panel: PanelContainer
@@ -229,14 +231,14 @@ func _build() -> void:
 	_hotbar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_hotbar_panel)
 
-	# 4b. Quick Menu Bar (Tas, Bibit, Lahan) di kanan hotbar
+	# 4b. Quick Menu Bar (Tas, Bibit, Lahan, Teknik) di kanan hotbar
 	_quick_panel = UITheme.make_panel(Game.sprites, "wood", 14)
 	_quick_panel.anchor_left = 0.5
 	_quick_panel.anchor_right = 0.5
 	_quick_panel.anchor_top = 1.0
 	_quick_panel.anchor_bottom = 1.0
-	_quick_panel.offset_left = 254
-	_quick_panel.offset_right = 478
+	_quick_panel.offset_left = 226
+	_quick_panel.offset_right = 515
 	_quick_panel.offset_top = -108
 	_quick_panel.offset_bottom = -14
 	_quick_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -267,6 +269,13 @@ func _build() -> void:
 			"key": "L",
 			"title": "Manajemen Lahan (L)",
 			"desc": "Pantau petak sawah 10×6, NPK, pH, air, dan beli sarana lahan.",
+		},
+		{
+			"action": "planting_panel",
+			"icon": "icon_planting",
+			"key": "T",
+			"title": "Teknik Penanaman (T)",
+			"desc": "Kelola persemaian, atur jarak/kedalaman/benih, pola, tumpang sari & rotasi.",
 		},
 	]
 	for qd in quick_defs:
@@ -303,15 +312,40 @@ func _build() -> void:
 			"desc": str(qd["desc"]),
 		})
 
+	# 4c. Pill ringkas Teknik Penanaman Aktif (klik untuk buka tab Atur Teknik)
+	_tech_bar = UITheme.make_panel(Game.sprites, "wood", 6)
+	_tech_bar.anchor_left = 0.5
+	_tech_bar.anchor_right = 0.5
+	_tech_bar.anchor_top = 1.0
+	_tech_bar.anchor_bottom = 1.0
+	_tech_bar.offset_left = -268
+	_tech_bar.offset_right = 216
+	_tech_bar.offset_top = -152
+	_tech_bar.offset_bottom = -112
+	_tech_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tech_bar.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_tech_bar.visible = false
+	_tech_bar.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			_tech_bar.accept_event()
+			quick_action_requested.emit("planting_config")
+	)
+	_root.add_child(_tech_bar)
+	_tech_bar_lbl = UITheme.make_label("", UITheme.SMALL, UITheme.GOLD, true)
+	_tech_bar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tech_bar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tech_bar_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tech_bar.add_child(_tech_bar_lbl)
+
 	_tool_tag = UITheme.make_panel(Game.sprites, "wood", 8)
 	_tool_tag.anchor_left = 0.5
 	_tool_tag.anchor_right = 0.5
 	_tool_tag.anchor_top = 1.0
 	_tool_tag.anchor_bottom = 1.0
-	_tool_tag.offset_left = -110
-	_tool_tag.offset_right = 110
-	_tool_tag.offset_top = -160
-	_tool_tag.offset_bottom = -116
+	_tool_tag.offset_left = -136
+	_tool_tag.offset_right = 84
+	_tool_tag.offset_top = -200
+	_tool_tag.offset_bottom = -156
 	_tool_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tool_tag.visible = false
 	_root.add_child(_tool_tag)
@@ -323,8 +357,8 @@ func _build() -> void:
 	_hint_box = VBoxContainer.new()
 	_hint_box.anchor_top = 1.0
 	_hint_box.anchor_bottom = 1.0
-	_hint_box.offset_left = 22
-	_hint_box.offset_right = 340
+	_hint_box.offset_left = 20
+	_hint_box.offset_right = 344
 	_hint_box.offset_top = -104
 	_hint_box.offset_bottom = -16
 	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -332,7 +366,7 @@ func _build() -> void:
 	for line in [
 		"Klik / WASD jalan  Shift lari",
 		"1-7 alat  G tas  B bibit  L lahan",
-		"E aksi  V variasi  Q misi  C cat",
+		"T teknik  V variasi  Q misi  C cat",
 	]:
 		_hint_box.add_child(UITheme.make_label(line, UITheme.SMALL, UITheme.CREAM, true))
 
@@ -360,16 +394,17 @@ func _build() -> void:
 	_tooltip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tvb.add_child(_tooltip_body)
 
-	# 7. Info petak kebun (sisi kanan di bawah pelat koin agar tidak tabrakan dengan hotbar 10 slot)
+	# 7. Info petak kebun (tinggi dinamis mengikuti isi teks, di bawah pelat koin)
 	_plot_panel = UITheme.make_panel(Game.sprites, "wood", 10)
 	_plot_panel.anchor_left = 1.0
 	_plot_panel.anchor_right = 1.0
 	_plot_panel.anchor_top = 0.0
 	_plot_panel.anchor_bottom = 0.0
+	_plot_panel.custom_minimum_size = Vector2(316, 0)
 	_plot_panel.offset_left = -336
 	_plot_panel.offset_right = -20
 	_plot_panel.offset_top = 186
-	_plot_panel.offset_bottom = 352
+	_plot_panel.offset_bottom = 186
 	_plot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_plot_panel.visible = false
 	_root.add_child(_plot_panel)
@@ -379,6 +414,7 @@ func _build() -> void:
 	_plot_title = UITheme.make_label("", UITheme.SMALL, UITheme.GOLD, true)
 	pvb.add_child(_plot_title)
 	_plot_body = UITheme.make_label("", UITheme.SMALL, UITheme.CREAM, true)
+	_plot_body.custom_minimum_size = Vector2(292, 0)
 	_plot_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pvb.add_child(_plot_body)
 
@@ -461,8 +497,8 @@ func setup_hotbar(entries: Array[Dictionary]) -> void:
 		_slot_badges.append(badge_lbl)
 
 	var total_w: float = entries.size() * SLOT_SIZE + maxi(0, entries.size() - 1) * 5.0 + 34.0
-	_hotbar_panel.offset_left = -total_w * 0.5
-	_hotbar_panel.offset_right = total_w * 0.5
+	_hotbar_panel.offset_left = -total_w * 0.5 - 26.0
+	_hotbar_panel.offset_right = total_w * 0.5 - 26.0
 
 
 func set_selected(idx: int) -> void:
@@ -477,6 +513,14 @@ func set_selected(idx: int) -> void:
 		_tool_tag.visible = true
 
 
+func set_tech_summary(text_s: String, show_it: bool) -> void:
+	if _tech_bar == null:
+		return
+	_tech_bar.visible = show_it
+	if show_it:
+		_tech_bar_lbl.text = text_s
+
+
 func shake_energy() -> void:
 	_energy_shake = 0.35
 
@@ -488,12 +532,15 @@ func set_plot_info(title_s: String, body_s: String, show_it: bool) -> void:
 	if show_it:
 		_plot_title.text = title_s
 		_plot_body.text = body_s
+		_plot_panel.reset_size()
 
 
 func is_mouse_over_ui(screen_pos: Vector2) -> bool:
 	if _hotbar_panel.get_global_rect().has_point(screen_pos):
 		return true
 	if _quick_panel != null and _quick_panel.get_global_rect().has_point(screen_pos):
+		return true
+	if _tech_bar != null and _tech_bar.visible and _tech_bar.get_global_rect().has_point(screen_pos):
 		return true
 	if _energy_panel.get_global_rect().has_point(screen_pos):
 		return true
@@ -554,19 +601,21 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 	for i in range(hotbar_entries.size()):
 		var he: Dictionary = hotbar_entries[i]
 		var hk: String = str(he.get("kind", ""))
-		if hk == "seed":
+		if hk == "seed" or hk == "seedling":
 			var crop_id: String = str(he.get("crop", ""))
-			var seed_id: String = str(he.get("item", ""))
-			if seed_id.is_empty():
-				seed_id = SeedCatalog.seed_id_for(crop_id, Game.get_active_variety(crop_id))
-			var entry_s: Dictionary = Game.seeds.get_entry(seed_id)
+			var var_id_h: String = str(he.get("variety", Game.get_active_variety(crop_id)))
+			var item_id: String = str(he.get("item", ""))
+			if item_id.is_empty():
+				item_id = SeedCatalog.seedling_id_for(crop_id, var_id_h) if hk == "seedling" else SeedCatalog.seed_id_for(crop_id, var_id_h)
+			var entry_s: Dictionary = Game.seeds.get_entry_for_item(item_id)
 			var vcol: Color = entry_s.get("color", Color.WHITE) if not entry_s.is_empty() else Color.WHITE
-			var c: int = inv.count(seed_id)
+			var c: int = inv.count(item_id)
 			_slot_counts[i].text = str(c)
 			_slot_counts[i].add_theme_color_override("font_color", UITheme.CREAM if c > 0 else UITheme.BERRY)
 			_slot_icons[i].modulate = vcol if c > 0 else Color(vcol.r, vcol.g, vcol.b, 0.4)
-			_slot_badges[i].text = str(entry_s.get("grade", ""))
-			_slot_badges[i].add_theme_color_override("font_color", vcol)
+			var g_txt: String = str(entry_s.get("grade", ""))
+			_slot_badges[i].text = ("P" + g_txt) if hk == "seedling" else g_txt
+			_slot_badges[i].add_theme_color_override("font_color", UITheme.LEAF if hk == "seedling" else vcol)
 		elif hk in SUPPLY_KINDS:
 			var cf: int = inv.count(hk)
 			_slot_counts[i].text = str(cf)
@@ -581,6 +630,17 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 			_slot_counts[i].text = ""
 			_slot_icons[i].modulate = Color.WHITE
 			_slot_badges[i].text = ""
+
+	if active_input and selected_slot >= 0 and selected_slot < hotbar_entries.size():
+		var cur_he: Dictionary = hotbar_entries[selected_slot]
+		var cur_hk: String = str(cur_he.get("kind", ""))
+		if cur_hk == "seed" or cur_hk == "seedling":
+			var m_s: String = "transplant" if cur_hk == "seedling" else "direct"
+			set_tech_summary("Teknik [T]: " + PlantingTechniques.short_summary(Game.planting_config(), m_s), true)
+		else:
+			set_tech_summary("", false)
+	else:
+		set_tech_summary("", false)
 
 	_tag_timer += dt
 	if _tag_timer < 1.6:
@@ -605,7 +665,8 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 			var e: Dictionary = hotbar_entries[i]
 			var tt_title_s: String = str(e["label"])
 			var body: String = str(e["desc"])
-			if str(e.get("kind", "")) == "seed":
+			var ek: String = str(e.get("kind", ""))
+			if ek == "seed":
 				var crop_id: String = str(e.get("crop", ""))
 				var seed_id: String = str(e.get("item", ""))
 				var var_id: String = str(e.get("variety", Game.get_active_variety(crop_id)))
@@ -615,7 +676,7 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 				if not se.is_empty():
 					var fresh: float = Game.storage.freshness_of(seed_id) if Game.storage != null else 100.0
 					tt_title_s = "%s — %s (%s)" % [str(e["label"]), str(se["variety_name"]), str(se["grade"])]
-					body = "Klasifikasi: %s\nMutu: %s (%d) | %s\nKecambah: %d%% (segar %d%%)\nHasil: %s/petak | Air: %d (%s)\nNutrisi: Lv.%d | Tahan H:%d%% P:%d%%\nDimiliki: %d\n\nG: atur hotbar | B: katalog | V: variasi" % [
+					body = "Klasifikasi: %s\nMutu: %s (%d) | %s\nKecambah: %d%% (segar %d%%)\nHasil: %s/petak | Air: %d (%s)\nNutrisi: Lv.%d | Tahan H:%d%% P:%d%%\nDimiliki: %d\n\nG: hotbar | B: katalog | V: variasi | T: teknik" % [
 						str(se["classification_name"]),
 						str(se["quality_label"]),
 						int(se["quality_score"]),
@@ -632,10 +693,25 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 					]
 				else:
 					body += "\n\nDimiliki: %d" % inv.count(seed_id)
-			elif str(e.get("kind", "")) in SUPPLY_KINDS:
-				var sid_t: String = str(e.get("kind", ""))
+			elif ek == "seedling":
+				var crop_sl: String = str(e.get("crop", ""))
+				var var_sl: String = str(e.get("variety", Game.get_active_variety(crop_sl)))
+				var sl_id: String = str(e.get("item", ""))
+				if sl_id.is_empty():
+					sl_id = SeedCatalog.seedling_id_for(crop_sl, var_sl)
+				var se_sl: Dictionary = Game.seeds.get_entry_for_item(sl_id)
+				if not se_sl.is_empty():
+					tt_title_s = "%s — %s (%s)" % [str(e["label"]), str(se_sl["variety_name"]), str(se_sl["grade"])]
+					body = "Bibit Siap Pindah (mulai Tahap 1)\nKlasifikasi: %s\nMutu: %s | Hasil: %s/petak\nWajib disiram malam pertama!\nDimiliki: %d\n\nT: persemaian/teknik | V: variasi" % [
+						str(se_sl["classification_name"]),
+						str(se_sl["quality_label"]),
+						Game.seeds.yield_label(var_sl),
+						inv.count(sl_id),
+					]
+			elif ek in SUPPLY_KINDS:
+				var sid_t: String = ek
 				body += "\n\nDimiliki: %d\nBeli di panel Lahan (L) • Atur di Tas (G)." % inv.count(sid_t)
-			elif str(e.get("kind", "")) == "empty":
+			elif ek == "empty":
 				tt_title_s = "Slot Kosong"
 				body = "Buka Tas (G) untuk memasang bibit atau sarana ke slot ini."
 			_show_tooltip(mp, tt_title_s, body)
@@ -648,6 +724,9 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 				_show_tooltip(mp, str(qb["title"]), str(qb["desc"]))
 				shown = true
 				break
+	if not shown and _tech_bar != null and _tech_bar.visible and _tech_bar.get_global_rect().has_point(mp):
+		_show_tooltip(mp, "Teknik Penanaman Aktif", "Klik untuk membuka panel Atur Teknik (T): jarak, kedalaman, jumlah benih, pola & rekomendasi lahan.")
+		shown = true
 	if not shown and _energy_panel.get_global_rect().has_point(mp):
 		_show_tooltip(mp, "Energi", "%d / %d\nCangkul, siram, dan menanam menguras tenaga. Tidur memulihkannya." % [energy, energy_max])
 		shown = true

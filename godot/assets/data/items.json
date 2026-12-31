@@ -163,5 +163,125 @@
     "coming_soon": true,
     "tech_level": 2,
     "desc": "Membuang genangan berlebih diri & 4 petak tetangga (+). (Segera hadir di Tech Level 2)"
+  },
+  "turnip_seedling_lokal": {
+    "name": "Bibit Lobak Lokal",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_turnip_seedling",
+    "crop": "turnip",
+    "variety": "lokal",
+    "desc": "Bibit siap pindah varietas Lokal (Grade C) dari persemaian. Mulai di Tahap 1; rawan stres jika tidak disiram atau tanah belum gembur Lv.2."
+  },
+  "turnip_seedling": {
+    "name": "Bibit Lobak",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_turnip_seedling",
+    "crop": "turnip",
+    "variety": "reguler",
+    "desc": "Bibit siap pindah varietas Reguler (Grade B) dari persemaian. Mulai di Tahap 1; pastikan tanah gembur Lv.2 untuk umbi."
+  },
+  "turnip_seedling_unggul": {
+    "name": "Bibit Lobak Unggul",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_turnip_seedling",
+    "crop": "turnip",
+    "variety": "unggul",
+    "desc": "Bibit siap pindah varietas Unggul (Grade A) dari persemaian. Mulai di Tahap 1; jaga kelembapan & tanah gembur Lv.2."
+  },
+  "turnip_seedling_premium": {
+    "name": "Bibit Lobak Premium",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_turnip_seedling",
+    "crop": "turnip",
+    "variety": "premium",
+    "desc": "Bibit siap pindah varietas Premium (Grade S) dari persemaian. Mulai di Tahap 1; wajib disiram & tanah gembur Lv.2."
+  },
+  "carrot_seedling_lokal": {
+    "name": "Bibit Wortel Lokal",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_carrot_seedling",
+    "crop": "carrot",
+    "variety": "lokal",
+    "desc": "Bibit siap pindah varietas Lokal (Grade C) dari persemaian. Mulai di Tahap 1; umbi rawan bercabang jika tanah belum gembur Lv.2."
+  },
+  "carrot_seedling": {
+    "name": "Bibit Wortel",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_carrot_seedling",
+    "crop": "carrot",
+    "variety": "reguler",
+    "desc": "Bibit siap pindah varietas Reguler (Grade B) dari persemaian. Mulai di Tahap 1; pastikan tanah gembur Lv.2 untuk umbi."
+  },
+  "carrot_seedling_unggul": {
+    "name": "Bibit Wortel Unggul",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_carrot_seedling",
+    "crop": "carrot",
+    "variety": "unggul",
+    "desc": "Bibit siap pindah varietas Unggul (Grade A) dari persemaian. Mulai di Tahap 1; jaga kelembapan & tanah gembur Lv.2."
+  },
+  "carrot_seedling_premium": {
+    "name": "Bibit Wortel Premium",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_carrot_seedling",
+    "crop": "carrot",
+    "variety": "premium",
+    "desc": "Bibit siap pindah varietas Premium (Grade S) dari persemaian. Mulai di Tahap 1; wajib disiram & tanah gembur Lv.2."
+  },
+  "tomato_seedling_lokal": {
+    "name": "Bibit Tomat Lokal",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_tomato_seedling",
+    "crop": "tomato",
+    "variety": "lokal",
+    "desc": "Bibit siap pindah varietas Lokal (Grade C) dari persemaian. Ideal untuk tomat: mulai di Tahap 1 & siram pada malam pertama."
+  },
+  "tomato_seedling": {
+    "name": "Bibit Tomat",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_tomato_seedling",
+    "crop": "tomato",
+    "variety": "reguler",
+    "desc": "Bibit siap pindah varietas Reguler (Grade B) dari persemaian. Ideal untuk tomat: mulai di Tahap 1 & siram pada malam pertama."
+  },
+  "tomato_seedling_unggul": {
+    "name": "Bibit Tomat Unggul",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_tomato_seedling",
+    "crop": "tomato",
+    "variety": "unggul",
+    "desc": "Bibit siap pindah varietas Unggul (Grade A) dari persemaian. Ideal untuk tomat: mulai di Tahap 1 & siram pada malam pertama."
+  },
+  "tomato_seedling_premium": {
+    "name": "Bibit Tomat Premium",
+    "kind": "seedling",
+    "buy": 0,
+    "sell": 0,
+    "icon": "icon_tomato_seedling",
+    "crop": "tomato",
+    "variety": "premium",
+    "desc": "Bibit siap pindah varietas Premium (Grade S) dari persemaian. Ideal untuk tomat: mulai di Tahap 1 & siram pada malam pertama."
   }
 }

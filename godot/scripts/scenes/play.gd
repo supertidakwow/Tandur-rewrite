@@ -35,6 +35,7 @@ var pause_overlay: PauseInventory.PauseOverlay
 var inv_overlay: PauseInventory.InventoryOverlay
 var seed_catalog_overlay: SeedCatalogOverlay
 var land_overlay: LandManagementOverlay
+var planting_overlay: PlantingTechniquesOverlay
 var quest_overlay: QuestJournal.QuestOverlay
 var journal_overlay: QuestJournal.JournalOverlay
 var minigame_overlay: MinigameOverlay
@@ -83,9 +84,11 @@ func _ready() -> void:
 	_rng.seed = int(Game.get_var("world_seed", 20240)) + 11
 	_setup_data()
 	_build_layers()
+	_sync_planting_visuals()
 	Game.vn_event.connect(_on_vn_event)
 	Game.toast_requested.connect(_on_toast_requested)
 	Game.hotbar_changed.connect(_rebuild_hotbar)
+	Game.planting_config_changed.connect(_sync_planting_visuals)
 	vn_overlay.finished.connect(_on_vn_finished)
 	_start_day(true)
 	var cur_beat: Dictionary = Game.storyline.current()
@@ -102,8 +105,18 @@ func _exit_tree() -> void:
 		Game.toast_requested.disconnect(_on_toast_requested)
 	if Game.hotbar_changed.is_connected(_rebuild_hotbar):
 		Game.hotbar_changed.disconnect(_rebuild_hotbar)
+	if Game.planting_config_changed.is_connected(_sync_planting_visuals):
+		Game.planting_config_changed.disconnect(_sync_planting_visuals)
 	if Game.sfx != null:
 		Game.sfx.set_rain_ambient(false)
+
+
+func _sync_planting_visuals() -> void:
+	if world_view == null:
+		return
+	var cfg: Dictionary = Game.planting_config()
+	world_view.active_pattern = str(cfg["pattern"])
+	world_view.show_pattern_guide = bool(cfg["show_guide"])
 
 
 func _on_toast_requested(txt: String, ic: String) -> void:
@@ -390,6 +403,18 @@ func _build_layers() -> void:
 		var suffix: String = "" if on_bar else " (pasang di Tas G)"
 		hud.toasts.push_toast("+%d  %s%s" % [qty, Game.items.item_name(item_id), suffix], Game.items.get_item(item_id).get("icon", "icon_fertilizer"))
 	)
+	planting_overlay = PlantingTechniquesOverlay.new()
+	add_child(planting_overlay)
+	planting_overlay.config_changed.connect(_sync_planting_visuals)
+	planting_overlay.equip_seedling_requested.connect(func(item_id: String) -> void:
+		var r_eq: int = Game.quick_equip_to_hotbar(item_id)
+		if r_eq >= 0:
+			Game.sfx.play("click")
+			hud.toasts.push_toast("%s dipasang di Hotbar %d" % [Game.items.item_name(item_id), r_eq + 3], Game.items.get_item(item_id).get("icon", "icon_planting"))
+		else:
+			Game.sfx.play("error")
+			hud.toasts.push_toast("Hotbar penuh! Kosongkan slot 3–7 di Tas (G).")
+	)
 	quest_overlay = QuestJournal.QuestOverlay.new()
 	add_child(quest_overlay)
 	journal_overlay = QuestJournal.JournalOverlay.new()
@@ -439,6 +464,20 @@ func _rebuild_hotbar() -> void:
 				"desc": "Tanam di tanah tercangkul.\nSiap panen setelah %d malam disiram.%s\nEnergi -%d" % [days, extra, int(Game.ENERGY_COST["seed"])],
 				"item": item_id,
 			})
+		elif kind_s == "seedling":
+			var cid_sl: String = str(idef.get("crop", ""))
+			var vid_sl: String = str(idef.get("variety", "reguler"))
+			var cd_sl: Dictionary = _crop_defs.get(cid_sl, {})
+			var cname_sl: String = str(cd_sl.get("name", cid_sl.capitalize()))
+			entries.append({
+				"kind": "seedling",
+				"crop": cid_sl,
+				"variety": vid_sl,
+				"icon": str(idef.get("icon", "icon_" + cid_sl + "_seedling")),
+				"label": "Bibit " + cname_sl,
+				"desc": "Tanam pindah dari persemaian (mulai Tahap 1).\nWajib disiram malam pertama!\nEnergi -%d" % int(Game.ENERGY_COST.get("seedling", 1)),
+				"item": item_id,
+			})
 		else:
 			entries.append({
 				"kind": item_id,
@@ -484,6 +523,7 @@ func _any_overlay_open() -> bool:
 		or inv_overlay.is_open
 		or seed_catalog_overlay.is_open
 		or land_overlay.is_open
+		or planting_overlay.is_open
 		or quest_overlay.is_open
 		or journal_overlay.is_open
 		or minigame_overlay.active
@@ -512,10 +552,13 @@ func _start_day(first: bool = false) -> void:
 	hud.weather_label = str(GameClock.WEATHER_NAMES.get(weather, "Cerah"))
 	if Game.sfx != null:
 		Game.sfx.set_rain_ambient(weather == "rain")
-	if weather == "rain" and not farm.plots.is_empty():
-		farm.water_all()
-		if not first:
-			hud.toasts.push_toast("Hujan turun. Seluruh kebunmu tersiram.")
+	if weather == "rain":
+		if Game.nursery != null:
+			Game.nursery.water_all_rain()
+		if not farm.plots.is_empty():
+			farm.water_all()
+			if not first:
+				hud.toasts.push_toast("Hujan turun. Seluruh kebun & persemaian tersiram.")
 
 
 func _check_act(new_day: bool = false) -> void:
@@ -969,8 +1012,9 @@ func _handle_world_click(screen_pos: Vector2, force_move_only: bool) -> void:
 
 		if farm.is_farmable(tile.x, tile.y):
 			var entry: Dictionary = hotbar[selected_slot]
-			var var_id: String = str(entry.get("variety", Game.get_active_variety(str(entry["crop"])))) if str(entry["kind"]) == "seed" else "reguler"
-			var can_act: bool = farm.is_ripe(tile.x, tile.y) or farm.preview(Game.inv, entry["kind"], entry["crop"], tile.x, tile.y, var_id) == "ok"
+			var ek_clk: String = str(entry["kind"])
+			var var_id: String = str(entry.get("variety", Game.get_active_variety(str(entry["crop"])))) if (ek_clk == "seed" or ek_clk == "seedling") else "reguler"
+			var can_act: bool = farm.is_ripe(tile.x, tile.y) or farm.preview(Game.inv, entry["kind"], entry["crop"], tile.x, tile.y, var_id, Game.planting_config()) == "ok"
 			if can_act:
 				if Vector2(tile.x - player.gx, tile.y - player.gy).length() <= Game.TOOL_REACH:
 					_cancel_auto_move()
@@ -1038,10 +1082,20 @@ func _on_hud_quick_action(action_name: String) -> void:
 			inv_overlay.open(Game.inv)
 		"seed_catalog":
 			var cur_e: Dictionary = hotbar[selected_slot]
-			var init_c: String = str(cur_e.get("crop", "")) if str(cur_e.get("kind", "")) == "seed" else ""
+			var init_c: String = str(cur_e.get("crop", "")) if (str(cur_e.get("kind", "")) in ["seed", "seedling"]) else ""
 			seed_catalog_overlay.open(false, init_c)
 		"land_panel":
 			land_overlay.open(farm, LandManagementOverlay.TAB_OVERVIEW, _front_tile())
+		"planting_panel":
+			var cur_ep: Dictionary = hotbar[selected_slot]
+			var pc_crop: String = str(cur_ep.get("crop", "")) if (str(cur_ep.get("kind", "")) in ["seed", "seedling"]) else ""
+			var pc_var: String = str(cur_ep.get("variety", "")) if (str(cur_ep.get("kind", "")) in ["seed", "seedling"]) else ""
+			planting_overlay.open(farm, PlantingTechniquesOverlay.TAB_NURSERY, _front_tile(), pc_crop, pc_var)
+		"planting_config":
+			var cur_ec: Dictionary = hotbar[selected_slot]
+			var cc_crop: String = str(cur_ec.get("crop", "")) if (str(cur_ec.get("kind", "")) in ["seed", "seedling"]) else ""
+			var cc_var: String = str(cur_ec.get("variety", "")) if (str(cur_ec.get("kind", "")) in ["seed", "seedling"]) else ""
+			planting_overlay.open(farm, PlantingTechniquesOverlay.TAB_TECHNIQUE, _front_tile(), cc_crop, cc_var)
 
 
 func _input(event: InputEvent) -> void:
@@ -1054,11 +1108,23 @@ func _input(event: InputEvent) -> void:
 			inv_overlay.open(Game.inv)
 			get_viewport().set_input_as_handled()
 			return
+	if event.is_action_pressed("planting_panel"):
+		if planting_overlay != null and planting_overlay.is_open:
+			planting_overlay.close()
+			get_viewport().set_input_as_handled()
+			return
+		elif _is_gameplay_active():
+			var ce_t: Dictionary = hotbar[selected_slot]
+			var tc: String = str(ce_t.get("crop", "")) if (str(ce_t.get("kind", "")) in ["seed", "seedling"]) else ""
+			var tv: String = str(ce_t.get("variety", "")) if (str(ce_t.get("kind", "")) in ["seed", "seedling"]) else ""
+			planting_overlay.open(farm, PlantingTechniquesOverlay.TAB_NURSERY, _front_tile(), tc, tv)
+			get_viewport().set_input_as_handled()
+			return
 	if not _is_gameplay_active():
 		return
 	if event.is_action_pressed("seed_catalog"):
 		var cur_e: Dictionary = hotbar[selected_slot]
-		var init_c: String = str(cur_e.get("crop", "")) if str(cur_e.get("kind", "")) == "seed" else ""
+		var init_c: String = str(cur_e.get("crop", "")) if (str(cur_e.get("kind", "")) in ["seed", "seedling"]) else ""
 		seed_catalog_overlay.open(false, init_c)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("land_panel"):
@@ -1109,17 +1175,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		pause_overlay.open()
 	elif event.is_action_pressed("cycle_variety"):
 		var ce: Dictionary = hotbar[selected_slot]
-		if str(ce.get("kind", "")) == "seed" and selected_slot >= 2:
+		var ck: String = str(ce.get("kind", ""))
+		if (ck == "seed" or ck == "seedling") and selected_slot >= 2:
 			var cid: String = str(ce["crop"])
 			var cur_v: String = str(ce.get("variety", Game.get_active_variety(cid)))
 			var idx_v: int = SeedCatalog.VARIETY_ORDER.find(cur_v)
 			var nxt_v: String = SeedCatalog.VARIETY_ORDER[(idx_v + 1) % SeedCatalog.VARIETY_ORDER.size()]
-			var nxt_sid: String = SeedCatalog.seed_id_for(cid, nxt_v)
+			var nxt_sid: String = SeedCatalog.seedling_id_for(cid, nxt_v) if ck == "seedling" else SeedCatalog.seed_id_for(cid, nxt_v)
 			Game.set_hotbar_slot(selected_slot - 2, nxt_sid)
 			Game.sfx.play("click")
 			var se_n: Dictionary = Game.seeds.get_entry_for(cid, nxt_v)
 			var st_n: int = Game.inv.count(nxt_sid)
-			hud.toasts.push_toast("%s: %s (Grade %s) — Stok: %d" % [str(se_n["commodity_name"]), str(se_n["variety_name"]), str(se_n["grade"]), st_n])
+			var pref_v: String = "Bibit " if ck == "seedling" else ""
+			hud.toasts.push_toast("%s%s: %s (Grade %s) — Stok: %d" % [pref_v, str(se_n["commodity_name"]), str(se_n["variety_name"]), str(se_n["grade"]), st_n])
 	elif event.is_action_pressed("save_game"):
 		save_game(false)
 	elif event.is_action_pressed("interact") and not _focus_it.is_empty():
@@ -1153,8 +1221,9 @@ func _update_cursor_tile() -> void:
 		world_view.cursor_tile = {}
 		return
 	var entry: Dictionary = hotbar[selected_slot]
-	var var_id: String = str(entry.get("variety", Game.get_active_variety(str(entry["crop"])))) if str(entry["kind"]) == "seed" else "reguler"
-	var mode: String = farm.preview(Game.inv, entry["kind"], entry["crop"], tile.x, tile.y, var_id)
+	var ek: String = str(entry["kind"])
+	var var_id: String = str(entry.get("variety", Game.get_active_variety(str(entry["crop"])))) if (ek == "seed" or ek == "seedling") else "reguler"
+	var mode: String = farm.preview(Game.inv, entry["kind"], entry["crop"], tile.x, tile.y, var_id, Game.planting_config())
 	var dist: float = Vector2(tile.x - player.gx, tile.y - player.gy).length()
 	if dist > Game.TOOL_REACH and mode != "info":
 		mode = "bad"
@@ -1168,9 +1237,10 @@ func _update_plot_info_panel(tile: Vector2i, entry: Dictionary, var_id: String) 
 		return
 	var s_type: String = FarmField.soil_type_at(tile.x, tile.y)
 	var s_name: String = Game.seeds.soil_name(s_type)
+	var ek: String = str(entry["kind"])
 	if not farm.plots.has(tile):
 		var body_e: String = "Belum dicangkul. Air: %d/100" % Game.water_supply()
-		if str(entry["kind"]) == "seed":
+		if ek == "seed" or ek == "seedling":
 			var cid_e: String = str(entry["crop"])
 			var s_su: Dictionary = Game.seeds.soil_suitability(cid_e, s_type)
 			var m_su: Dictionary = Game.seeds.season_suitability(cid_e, Game.clock.season())
@@ -1205,14 +1275,25 @@ func _update_plot_info_panel(tile: Vector2i, entry: Dictionary, var_id: String) 
 		var se_p: Dictionary = Game.seeds.get_entry_for(cid_p, vid_p)
 		var wl: int = int(pl.get("water_level", 1 if bool(pl["watered"]) else 0))
 		var wn: int = farm.water_need_for(pl)
+		var csys_p: Dictionary = farm.cropping_system_at(tile, str(Game.planting_config()["pattern"]))
+		var m_short: String = "Pindah" if str(pl.get("method", "direct")) == "transplant" else "Langsung"
 		lines.append("%s %s | Siram %d/%d" % [str(se_p.get("commodity_name", cid_p)), str(se_p.get("variety_name", vid_p)), wl, wn])
+		lines.append("%s • %s/%s • %db • %s" % [
+			m_short,
+			PlantingTechniques.spacing_label(str(pl.get("spacing", "sedang"))),
+			PlantingTechniques.depth_label(str(pl.get("depth", "sedang"))),
+			int(pl.get("seed_count", 1)),
+			str(csys_p["label"]),
+		])
 		if farm.is_ripe(tile.x, tile.y):
 			lines.append("Siap dipanen!")
-	elif str(entry["kind"]) == "seed":
+	elif ek == "seed" or ek == "seedling":
 		var cid_s: String = str(entry["crop"])
 		var s_su2: Dictionary = Game.seeds.soil_suitability(cid_s, s_type)
 		var m_su2: Dictionary = Game.seeds.season_suitability(cid_s, Game.clock.season())
+		var fit_p: Dictionary = PlantingTechniques.evaluate_fit(Game.planting_config(), "transplant" if ek == "seedling" else "direct", cid_s, var_id, pl, tile, Game.clock.season(), Game.story.is_drought(), Game.seeds)
 		lines.append("Cocok: %s / %s" % [str(s_su2["label"]), str(m_su2["label"])])
+		lines.append("Teknik: %s (%d%% tumbuh)" % [str(fit_p["label"]), int(fit_p["germ_preview_pct"])])
 	var warns: Array[String] = []
 	var st_s: String = str(pl.get("status", ""))
 	if st_s == "pest":
@@ -1223,6 +1304,12 @@ func _update_plot_info_panel(tile: Vector2i, entry: Dictionary, var_id: String) 
 		warns.append("Gulma Lv.%d (%d/3h)" % [int(pl["weed_level"]), int(pl.get("weed_days", 0))])
 	if moist > 85 and not farm.is_drained_tile(tile):
 		warns.append("GENANG (%d/3h)" % int(pl.get("waterlog_days", 0)))
+	if int(pl.get("stress_days", 0)) > 0:
+		warns.append("Stres %d/2h" % int(pl["stress_days"]))
+	if bool(pl.get("transplant_shock", false)):
+		warns.append("SyokPindah")
+	if bool(pl.get("forked_root", false)):
+		warns.append("UmbiCabang")
 	if int(pl.get("repeat_count", 0)) >= 2:
 		warns.append("Monokultur!")
 	if not warns.is_empty():
@@ -1254,25 +1341,27 @@ func _use_tool_at(tile: Vector2i) -> void:
 		_begin_harvest(tile.x, tile.y)
 		return
 	var entry: Dictionary = hotbar[selected_slot]
-	var var_id: String = str(entry.get("variety", Game.get_active_variety(str(entry["crop"])))) if str(entry["kind"]) == "seed" else "reguler"
-	var cost: int = _tool_cost(entry["kind"], tile.x, tile.y)
+	var ek: String = str(entry["kind"])
+	var var_id: String = str(entry.get("variety", Game.get_active_variety(str(entry["crop"])))) if (ek == "seed" or ek == "seedling") else "reguler"
+	var pcfg: Dictionary = Game.planting_config()
+	var cost: int = _tool_cost(ek, tile.x, tile.y)
 	var cur_energy: int = int(Game.get_var("energy", Game.ENERGY_MAX))
-	var preview_ok: bool = farm.preview(Game.inv, entry["kind"], entry["crop"], tile.x, tile.y, var_id) == "ok"
+	var preview_ok: bool = farm.preview(Game.inv, ek, entry["crop"], tile.x, tile.y, var_id, pcfg) == "ok"
 	if cost > 0 and preview_ok and cur_energy < cost:
 		Game.sfx.play("error")
 		hud.shake_energy()
 		hud.toasts.push_toast("Terlalu lelah. Tidurlah dulu.", "icon_energy")
 		return
 	var is_treating: bool = farm.plots.has(tile) and not str(farm.plots[tile].get("status", "")).is_empty()
-	var wcost: int = (4 if Game.story.is_drought() else 2) if (str(entry["kind"]) == "can" and not is_treating) else 0
+	var wcost: int = (4 if Game.story.is_drought() else 2) if (ek == "can" and not is_treating) else 0
 	if wcost > 0 and preview_ok and Game.water_supply() < wcost:
 		Game.sfx.play("error")
 		hud.toasts.push_toast("Stok air habis! Ambil di sumur desa atau panel Lahan (L).", "icon_can")
 		return
-	var res: Dictionary = farm.use_tool(Game.inv, entry["kind"], entry["crop"], tile.x, tile.y, var_id)
+	var res: Dictionary = farm.use_tool(Game.inv, ek, entry["crop"], tile.x, tile.y, var_id, pcfg)
 	if not bool(res["ok"]):
 		var msg: String = str(res["message"])
-		if str(entry["kind"]) == "seed" and msg.begins_with("Benihnya habis"):
+		if ek == "seed" and msg.begins_with("Benihnya habis"):
 			var se_m: Dictionary = Game.seeds.get_entry_for(str(entry["crop"]), var_id)
 			if not se_m.is_empty():
 				msg = "Benih %s %s habis! Tekan V ganti variasi atau B katalog." % [str(se_m["commodity_name"]), str(se_m["variety_name"])]
@@ -1307,12 +1396,21 @@ func _use_tool_at(tile: Vector2i) -> void:
 	elif kind == "drainage":
 		Game.sfx.play("water")
 		hud.toasts.push_toast(str(res["message"]), "icon_drainage")
+	elif kind == "transplant":
+		Game.sfx.play("plant")
+		Game.journal.unlock(["transplant_first"])
+		if str(res.get("rotation_kind", "")) == "class":
+			Game.journal.unlock(["rotation_class_first"])
+		hud.toasts.push_toast(str(res["message"]), "icon_planting")
 	else:
 		Game.sfx.play(kind)
-		if kind == "plant" and not str(res.get("message", "")).is_empty():
-			hud.toasts.push_toast(str(res["message"]), "ui_star" if bool(res.get("rotated", false)) else "")
-	if kind == "till" or kind == "loosen" or kind == "water" or kind == "plant":
-		_quest("action", 1, {"kind": "till" if kind == "loosen" else kind})
+		if kind == "plant":
+			if str(res.get("rotation_kind", "")) == "class":
+				Game.journal.unlock(["rotation_class_first"])
+			if not str(res.get("message", "")).is_empty():
+				hud.toasts.push_toast(str(res["message"]), "ui_star" if bool(res.get("rotated", false)) else "")
+	if kind == "till" or kind == "loosen" or kind == "water" or kind == "plant" or kind == "transplant":
+		_quest("action", 1, {"kind": "till" if kind == "loosen" else ("plant" if kind == "transplant" else kind)})
 	var wp: Vector2 = Iso.grid_to_world(float(tile.x), float(tile.y))
 	player.face_toward(wp.x, wp.y)
 	player.start_action(str(entry["icon"]) if (kind in ["till", "loosen", "clear_weed", "water"]) else "")
@@ -1329,6 +1427,8 @@ func _use_tool_at(tile: Vector2i) -> void:
 		pcol = Color(0.40, 0.26, 0.16)
 	elif kind == "treat":
 		pcol = Color(0.65, 0.95, 0.55)
+	elif kind == "transplant":
+		pcol = Color(0.46, 0.88, 0.42)
 	world_view.burst(wp.x, wp.y, pcol, 10, 26.0, 0.55, 18.0 if kind != "water" else 6.0)
 	if cost > 0:
 		Game.set_var("energy", maxi(0, cur_energy - cost))
@@ -1362,6 +1462,7 @@ func _finish_harvest(tiles: Array, crop: String, res: Dictionary, instant: bool)
 	var bonus: bool = bool(res.get("bonus", false))
 	var got: int = 0
 	var max_eff_stars: int = stars
+	var saw_intercrop: bool = false
 	var day_seed: int = int(Game.get_var("world_seed", 20240)) * 97 + Game.clock.day
 	for tv in tiles:
 		var t: Vector2i = tv
@@ -1373,7 +1474,15 @@ func _finish_harvest(tiles: Array, crop: String, res: Dictionary, instant: bool)
 		var var_id: String = str(hr.get("variety", "reguler"))
 		var qty: int = maxi(1, int(hr.get("yield", 1)))
 		var eff_stars: int = Game.seeds.apply_variety_quality(var_id, stars)
+		var ic_bonus: int = int(hr.get("intercrop_star_bonus", 0))
+		if ic_bonus > 0:
+			eff_stars = clampi(eff_stars + ic_bonus, 1, 3)
+			saw_intercrop = true
+		elif str(hr.get("cropping_kind", "")).begins_with("intercrop"):
+			saw_intercrop = true
 		if bool(hr.get("afflicted", false)):
+			eff_stars = maxi(1, eff_stars - 1)
+		if bool(hr.get("stressed", false)):
 			eff_stars = maxi(1, eff_stars - 1)
 		max_eff_stars = maxi(max_eff_stars, eff_stars)
 		Game.inv.add(it_nm, qty, eff_stars)
@@ -1383,6 +1492,8 @@ func _finish_harvest(tiles: Array, crop: String, res: Dictionary, instant: bool)
 		_floaters.append([wp.x, wp.y - 18.0, "+%d" % qty, "icon_" + it_nm, 0.0, UITheme.GOLD])
 	if got == 0:
 		return
+	if saw_intercrop:
+		Game.journal.unlock(["intercrop_first"])
 	_quest("harvest", got, {"crop": crop, "stars": max_eff_stars})
 	if bonus:
 		Game.inv.add(str(cdef["produce"]), 1, max_eff_stars)
@@ -1391,6 +1502,8 @@ func _finish_harvest(tiles: Array, crop: String, res: Dictionary, instant: bool)
 	if instant:
 		Game.sfx.play("harvest")
 	hud.toasts.push_toast("+%d  %s  (%d bintang)" % [got, label_name, max_eff_stars], "icon_" + str(cdef["produce"]))
+	if saw_intercrop:
+		hud.toasts.push_toast("Sinergi tumpang sari!", "ui_star")
 	if bonus:
 		hud.toasts.push_toast("Bonus panen blok!", "icon_coin")
 	player.start_action("")
@@ -1441,6 +1554,12 @@ func _interact(it: Dictionary) -> void:
 		(it["npc"] as NPCEntity).face_toward(player.world_position().x, player.world_position().y)
 	_sync_vn_vars()
 	var sc: String = str(it["script"])
+	if sc == "@nursery":
+		var ce_n: Dictionary = hotbar[selected_slot]
+		var nc_crop: String = str(ce_n.get("crop", "")) if (str(ce_n.get("kind", "")) in ["seed", "seedling"]) else ""
+		var nc_var: String = str(ce_n.get("variety", "")) if (str(ce_n.get("kind", "")) in ["seed", "seedling"]) else ""
+		planting_overlay.open(farm, PlantingTechniquesOverlay.TAB_NURSERY, _front_tile(), nc_crop, nc_var)
+		return
 	if sc == "@sit":
 		if map_data.height_at(roundi(float(it["gx"])), roundi(float(it["gy"]))) > 0:
 			_quest("sit")
@@ -1534,6 +1653,7 @@ func _end_day() -> void:
 	var day_seed: int = int(Game.get_var("world_seed", 20240)) * 97 + Game.clock.day
 	var eff_weather: String = "drought" if Game.story.is_drought() and weather != "rain" else weather
 	var grown: int = farm.end_day(day_seed, Game.clock.season(), eff_weather, Game.storage, Game.state)
+	var n_rep: Dictionary = Game.nursery.end_day(day_seed, Game.clock.season(), eff_weather, Game.seeds, Game.storage) if Game.nursery != null else {}
 	Game.storage.age_day(Game.inv, Game.seeds)
 	var rep: Dictionary = farm.last_end_day_report
 	var failed_germ: int = int(rep.get("failed_germination", 0))
@@ -1543,6 +1663,11 @@ func _end_day() -> void:
 	var weeds_new: int = int(rep.get("weeds_sprouted", 0))
 	var wlog_cnt: int = int(rep.get("waterlogged", 0))
 	var withered_cnt: int = int(rep.get("withered", 0))
+	var tr_withered: int = int(rep.get("transplant_withered", 0))
+	var oc_withered: int = int(rep.get("overcrowded_withered", 0))
+	var depth_fail: int = int(rep.get("depth_failed", 0))
+	var n_ready: int = int(n_rep.get("ready_new", 0))
+	var n_fail: int = int(n_rep.get("failed_new", 0))
 	Game.clock.next_day()
 	Game.set_var("energy", Game.FAINT_ENERGY if bool(_sleep_state["forced"]) else Game.ENERGY_MAX)
 	player.gx = float(map_data.spawn.x)
@@ -1577,10 +1702,14 @@ func _end_day() -> void:
 		parts.append("%d tumbuh." % grown)
 	elif farm.plots_with_crops() > 0:
 		parts.append("Belum tumbuh; siram dulu.")
+	if n_ready > 0:
+		parts.append("%d bibit siap pindah." % n_ready)
+	if n_fail > 0:
+		parts.append("%d semai gagal." % n_fail)
 	if irr_cnt > 0:
 		parts.append("%d petak teririgasi." % irr_cnt)
 	if failed_germ > 0:
-		parts.append("%d gagal kecambah." % failed_germ)
+		parts.append(("%d gagal kecambah (%d salah dalam)." % [failed_germ, depth_fail]) if depth_fail > 0 else ("%d gagal kecambah." % failed_germ))
 	if outbreaks > 0:
 		parts.append("%d hama/penyakit!" % outbreaks)
 	if weeds_new > 0:
@@ -1588,7 +1717,10 @@ func _end_day() -> void:
 	if wlog_cnt > 0:
 		parts.append("%d tergenang!" % wlog_cnt)
 	if withered_cnt > 0:
-		parts.append("%d LAYU!" % withered_cnt)
+		if tr_withered > 0 or oc_withered > 0:
+			parts.append("%d LAYU! (pindah:%d padat:%d)" % [withered_cnt, tr_withered, oc_withered])
+		else:
+			parts.append("%d LAYU!" % withered_cnt)
 	if water_def > 0:
 		parts.append("%d kurang air." % water_def)
 	_sleep_state["report"] = " ".join(parts)

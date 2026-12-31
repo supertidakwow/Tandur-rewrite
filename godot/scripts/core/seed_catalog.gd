@@ -20,6 +20,12 @@ static func seed_id_for(crop_id: String, variety_id: String) -> String:
 	return "%s_seed_%s" % [crop_id, variety_id]
 
 
+static func seedling_id_for(crop_id: String, variety_id: String) -> String:
+	if variety_id.is_empty() or variety_id == "reguler":
+		return "%s_seedling" % crop_id
+	return "%s_seedling_%s" % [crop_id, variety_id]
+
+
 func load_from_file(path: String) -> bool:
 	classifications.clear()
 	soils.clear()
@@ -185,6 +191,25 @@ func get_commodity(crop_id: String) -> Dictionary:
 	return commodities.get(crop_id, {})
 
 
+func classification_of(crop_id: String) -> String:
+	var c: Dictionary = get_commodity(crop_id)
+	return str(c.get("classification_id", ""))
+
+
+func get_entry_for_item(item_id: String) -> Dictionary:
+	if entries.has(item_id):
+		return entries[item_id]
+	if item_id.contains("_seedling"):
+		var parts: PackedStringArray = item_id.split("_seedling")
+		var crop_id: String = parts[0]
+		var rest: String = parts[1] if parts.size() > 1 else ""
+		var var_id: String = "reguler"
+		if rest.begins_with("_") and rest.length() > 1:
+			var_id = rest.substr(1)
+		return get_entry_for(crop_id, var_id)
+	return {}
+
+
 func classification_name(class_id: String) -> String:
 	for cl in classifications:
 		if str(cl["id"]) == class_id:
@@ -308,13 +333,18 @@ func roll_germination_rate(eff_rate: float, roll_seed: int) -> bool:
 
 
 func roll_outbreak(variety_id: String, season: String, weather: String, roll_seed: int) -> String:
+	return roll_outbreak_adjusted(variety_id, season, weather, roll_seed, 0.0)
+
+
+func roll_outbreak_adjusted(variety_id: String, season: String, weather: String, roll_seed: int, risk_delta: float = 0.0) -> String:
 	var v: Dictionary = get_variety(variety_id)
 	if v.is_empty():
 		return ""
 	var p_res: float = float(v.get("pest_resistance", 0.65))
 	var d_res: float = float(v.get("disease_resistance", 0.70))
-	var pest_chance: float = (1.0 - p_res) * (0.28 if (season == "Panas" or season == "Semi") else 0.14)
-	var disease_chance: float = (1.0 - d_res) * (0.28 if (weather == "rain" or season == "Gugur" or season == "Dingin") else 0.14)
+	var scale_m: float = maxf(0.15, 1.0 + risk_delta)
+	var pest_chance: float = clampf((1.0 - p_res) * (0.28 if (season == "Panas" or season == "Semi") else 0.14) * scale_m, 0.0, 0.65)
+	var disease_chance: float = clampf((1.0 - d_res) * (0.28 if (weather == "rain" or season == "Gugur" or season == "Dingin") else 0.14) * scale_m, 0.0, 0.65)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = roll_seed
 	var r: float = rng.randf()
