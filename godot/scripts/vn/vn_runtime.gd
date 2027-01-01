@@ -73,6 +73,12 @@ func update(dt: float) -> void:
 			_run()
 
 
+func skip_wait() -> void:
+	if mode == "wait":
+		_timer = 0.0
+		_run()
+
+
 func _getter(var_name: String) -> Variant:
 	return state.get(var_name, false)
 

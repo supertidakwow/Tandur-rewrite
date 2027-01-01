@@ -8,6 +8,7 @@ class QuestOverlay extends CanvasLayer:
 
 	var is_open: bool = false
 	var _root: Control
+	var _panel: PanelContainer
 	var _left_box: VBoxContainer
 	var _right_box: VBoxContainer
 	var _count_lbl: Label
@@ -24,20 +25,14 @@ class QuestOverlay extends CanvasLayer:
 		dim.color = Color(0.03, 0.02, 0.05, 0.55)
 		_root.add_child(dim)
 
-		var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 28)
-		panel.anchor_left = 0.5
-		panel.anchor_right = 0.5
-		panel.anchor_top = 0.5
-		panel.anchor_bottom = 0.5
-		panel.offset_left = -520
-		panel.offset_right = 520
-		panel.offset_top = -300
-		panel.offset_bottom = 300
-		_root.add_child(panel)
+		_panel = UITheme.make_panel(Game.sprites, "paper", 26)
+		_root.add_child(_panel)
+		get_viewport().size_changed.connect(_relayout)
+		_relayout()
 
 		var outer := VBoxContainer.new()
 		outer.add_theme_constant_override("separation", 12)
-		panel.add_child(outer)
+		_panel.add_child(outer)
 
 		var cols := HBoxContainer.new()
 		cols.add_theme_constant_override("separation", 28)
@@ -88,7 +83,11 @@ class QuestOverlay extends CanvasLayer:
 		btn_close.pressed.connect(func() -> void: close())
 		footer.add_child(btn_close)
 
+	func _relayout() -> void:
+		UITheme.fit_centered_panel(_panel, get_viewport().get_visible_rect().size, 900.0, 520.0)
+
 	func open() -> void:
+		_relayout()
 		_rebuild()
 		is_open = true
 		visible = true
@@ -239,6 +238,7 @@ class JournalOverlay extends CanvasLayer:
 
 	var is_open: bool = false
 	var _root: Control
+	var _panel: PanelContainer
 	var _list_box: VBoxContainer
 	var _count_lbl: Label
 	var _detail_title: Label
@@ -259,20 +259,14 @@ class JournalOverlay extends CanvasLayer:
 		dim.color = Color(0.03, 0.02, 0.05, 0.55)
 		_root.add_child(dim)
 
-		var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 26)
-		panel.anchor_left = 0.5
-		panel.anchor_right = 0.5
-		panel.anchor_top = 0.5
-		panel.anchor_bottom = 0.5
-		panel.offset_left = -450
-		panel.offset_right = 450
-		panel.offset_top = -260
-		panel.offset_bottom = 260
-		_root.add_child(panel)
+		_panel = UITheme.make_panel(Game.sprites, "paper", 24)
+		_root.add_child(_panel)
+		get_viewport().size_changed.connect(_relayout)
+		_relayout()
 
 		var outer := VBoxContainer.new()
 		outer.add_theme_constant_override("separation", 12)
-		panel.add_child(outer)
+		_panel.add_child(outer)
 
 		var head := HBoxContainer.new()
 		outer.add_child(head)
@@ -324,7 +318,11 @@ class JournalOverlay extends CanvasLayer:
 		btn_close.pressed.connect(func() -> void: close())
 		footer.add_child(btn_close)
 
+	func _relayout() -> void:
+		UITheme.fit_centered_panel(_panel, get_viewport().get_visible_rect().size, 900.0, 520.0)
+
 	func open() -> void:
+		_relayout()
 		_rebuild()
 		is_open = true
 		visible = true

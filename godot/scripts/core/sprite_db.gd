@@ -409,6 +409,279 @@ func _build_synthetic() -> void:
 	sb.set_pixel(17, 13, sb_whi)
 	_cache["seedbed"] = ImageTexture.create_from_image(sb)
 
+	# Ikon sintetis 16x16 untuk Pupuk Organik Cair (botol kaca hijau + tetes daun)
+	var lc := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	lc.fill(Color(0, 0, 0, 0))
+	var lc_out := Color(0.10, 0.16, 0.08, 1.0)
+	var lc_liq := Color(0.32, 0.72, 0.28, 1.0)
+	var lc_hi := Color(0.62, 0.90, 0.44, 1.0)
+	var lc_cap := Color(0.66, 0.46, 0.24, 1.0)
+	for x in range(6, 10):
+		lc.set_pixel(x, 2, lc_out)
+		lc.set_pixel(x, 3, lc_cap)
+		lc.set_pixel(x, 4, lc_out)
+	for y in range(5, 15):
+		var x0: int = 5 if y == 5 else 4
+		var x1: int = 10 if y == 5 else 11
+		for x in range(x0, x1 + 1):
+			if y == 14 or x == x0 or x == x1:
+				lc.set_pixel(x, y, lc_out)
+			elif y <= 6:
+				lc.set_pixel(x, y, Color(0.84, 0.92, 0.80, 1.0))
+			elif x == 5:
+				lc.set_pixel(x, y, lc_hi)
+			else:
+				lc.set_pixel(x, y, lc_liq)
+	lc.set_pixel(8, 9, lc_hi)
+	lc.set_pixel(7, 10, lc_hi)
+	lc.set_pixel(8, 10, lc_hi)
+	_cache["icon_liquid_compost"] = ImageTexture.create_from_image(lc)
+
+	# Ikon sintetis 16x16 untuk Pupuk Urea (kantong putih kebiruan + pita biru N)
+	var ur := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	ur.fill(Color(0, 0, 0, 0))
+	var u_out := Color(0.14, 0.20, 0.28, 1.0)
+	var u_bag := Color(0.88, 0.94, 0.98, 1.0)
+	var u_dk := Color(0.66, 0.78, 0.88, 1.0)
+	var u_band := Color(0.20, 0.56, 0.88, 1.0)
+	for y in range(4, 15):
+		var x0: int = 3 if y >= 6 else 4
+		var x1: int = 12 if y >= 6 else 11
+		if y == 4:
+			x0 = 5
+			x1 = 10
+		for x in range(x0, x1 + 1):
+			if y == 4 or y == 14 or x == x0 or x == x1:
+				ur.set_pixel(x, y, u_out)
+			elif y == 5 or y == 12:
+				ur.set_pixel(x, y, u_band)
+			elif x >= 10:
+				ur.set_pixel(x, y, u_dk)
+			else:
+				ur.set_pixel(x, y, u_bag)
+	for x in range(5, 11):
+		ur.set_pixel(x, 2, u_out)
+		ur.set_pixel(x, 3, u_bag)
+	# Huruf N sederhana
+	for y in range(7, 11):
+		ur.set_pixel(6, y, u_band)
+		ur.set_pixel(9, y, u_band)
+	ur.set_pixel(7, 8, u_band)
+	ur.set_pixel(8, 9, u_band)
+	_cache["icon_urea"] = ImageTexture.create_from_image(ur)
+
+	# Ikon sintetis 16x16 untuk Pupuk NPK Mutiara (kantong biru + aksen emas)
+	var np := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	np.fill(Color(0, 0, 0, 0))
+	var n_out := Color(0.10, 0.14, 0.24, 1.0)
+	var n_bag := Color(0.22, 0.46, 0.78, 1.0)
+	var n_hi := Color(0.42, 0.68, 0.94, 1.0)
+	var n_dk := Color(0.14, 0.30, 0.56, 1.0)
+	var n_gold := Color(0.96, 0.80, 0.30, 1.0)
+	for y in range(4, 15):
+		var x0: int = 3 if y >= 6 else 4
+		var x1: int = 12 if y >= 6 else 11
+		if y == 4:
+			x0 = 5
+			x1 = 10
+		for x in range(x0, x1 + 1):
+			if y == 4 or y == 14 or x == x0 or x == x1:
+				np.set_pixel(x, y, n_out)
+			elif y == 5:
+				np.set_pixel(x, y, n_gold)
+			elif x <= 5:
+				np.set_pixel(x, y, n_hi)
+			elif x >= 10:
+				np.set_pixel(x, y, n_dk)
+			else:
+				np.set_pixel(x, y, n_bag)
+	for x in range(5, 11):
+		np.set_pixel(x, 2, n_out)
+		np.set_pixel(x, 3, n_hi if x < 8 else n_dk)
+	# 3 butir NPK emas/putih/hijau
+	np.set_pixel(6, 9, n_gold)
+	np.set_pixel(8, 8, Color(0.95, 0.96, 0.98, 1.0))
+	np.set_pixel(9, 10, Color(0.48, 0.90, 0.48, 1.0))
+	np.set_pixel(7, 11, n_gold)
+	_cache["icon_npk_chemical"] = ImageTexture.create_from_image(np)
+
+	# Ikon sintetis 16x16 untuk Pestisida Nabati (botol semprot hijau-amber)
+	var ps := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	ps.fill(Color(0, 0, 0, 0))
+	var ps_out := Color(0.16, 0.12, 0.06, 1.0)
+	var ps_body := Color(0.84, 0.62, 0.22, 1.0)
+	var ps_hi := Color(0.96, 0.80, 0.42, 1.0)
+	var ps_top := Color(0.28, 0.64, 0.30, 1.0)
+	# Kepala semprot
+	for x in range(6, 12):
+		ps.set_pixel(x, 2, ps_out)
+		ps.set_pixel(x, 3, ps_top)
+		ps.set_pixel(x, 4, ps_out)
+	ps.set_pixel(12, 3, Color(0.62, 0.92, 0.56, 1.0))
+	ps.set_pixel(13, 2, Color(0.62, 0.92, 0.56, 1.0))
+	ps.set_pixel(13, 4, Color(0.62, 0.92, 0.56, 1.0))
+	for y in range(5, 15):
+		var x0: int = 5 if y == 5 else 4
+		var x1: int = 9 if y == 5 else 10
+		for x in range(x0, x1 + 1):
+			if y == 14 or x == x0 or x == x1:
+				ps.set_pixel(x, y, ps_out)
+			elif x == 5:
+				ps.set_pixel(x, y, ps_hi)
+			elif y == 9 or y == 10:
+				ps.set_pixel(x, y, ps_top)
+			else:
+				ps.set_pixel(x, y, ps_body)
+	_cache["icon_pesticide_bio"] = ImageTexture.create_from_image(ps)
+
+	# Ikon sintetis 16x16 untuk Fungisida Tembaga (botol tembaga-ungu + tanda +)
+	var fg := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	fg.fill(Color(0, 0, 0, 0))
+	var fg_out := Color(0.16, 0.10, 0.20, 1.0)
+	var fg_body := Color(0.32, 0.62, 0.66, 1.0)
+	var fg_hi := Color(0.54, 0.82, 0.84, 1.0)
+	var fg_cap := Color(0.76, 0.44, 0.26, 1.0)
+	var fg_cross := Color(0.96, 0.94, 0.88, 1.0)
+	for x in range(6, 10):
+		fg.set_pixel(x, 2, fg_out)
+		fg.set_pixel(x, 3, fg_cap)
+		fg.set_pixel(x, 4, fg_out)
+	for y in range(5, 15):
+		var x0: int = 5 if y == 5 else 4
+		var x1: int = 10 if y == 5 else 11
+		for x in range(x0, x1 + 1):
+			if y == 14 or x == x0 or x == x1:
+				fg.set_pixel(x, y, fg_out)
+			elif x == 5:
+				fg.set_pixel(x, y, fg_hi)
+			else:
+				fg.set_pixel(x, y, fg_body)
+	for d in range(-1, 2):
+		fg.set_pixel(8 + d, 10, fg_cross)
+		fg.set_pixel(8, 10 + d, fg_cross)
+	_cache["icon_fungicide"] = ImageTexture.create_from_image(fg)
+
+	# Ikon sintetis 16x16 untuk HUD Perawatan Tanaman (perisai hijau + hati/daun emas)
+	var cc := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	cc.fill(Color(0, 0, 0, 0))
+	var c_out := Color(0.12, 0.18, 0.10, 1.0)
+	var c_sh := Color(0.28, 0.66, 0.34, 1.0)
+	var c_hi := Color(0.52, 0.86, 0.46, 1.0)
+	var c_cr := Color(0.98, 0.86, 0.36, 1.0)
+	for y in range(2, 14):
+		var half: int = 5 if y <= 7 else maxi(0, 5 - (y - 7))
+		for x in range(8 - half, 8 + half + 1):
+			if y == 2 or x == 8 - half or x == 8 + half or y == 13:
+				cc.set_pixel(x, y, c_out)
+			elif x < 8 and y <= 8:
+				cc.set_pixel(x, y, c_hi)
+			else:
+				cc.set_pixel(x, y, c_sh)
+	for d in range(-1, 2):
+		cc.set_pixel(8 + d, 7, c_cr)
+		cc.set_pixel(8, 7 + d, c_cr)
+	cc.set_pixel(8, 5, c_cr)
+	_cache["icon_crop_care"] = ImageTexture.create_from_image(cc)
+
+	# Ikon sintetis 16x16 untuk Peta & Penunjuk Arah (peta lipat perkamen + pin merah)
+	var mp := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	mp.fill(Color(0, 0, 0, 0))
+	var mp_out := Color(0.24, 0.16, 0.08, 1.0)
+	var mp_pa := Color(0.92, 0.84, 0.64, 1.0)
+	var mp_sh := Color(0.80, 0.70, 0.49, 1.0)
+	var mp_gr := Color(0.42, 0.70, 0.34, 1.0)
+	var mp_wa := Color(0.32, 0.60, 0.82, 1.0)
+	var mp_pin := Color(0.88, 0.24, 0.22, 1.0)
+	var mp_phi := Color(1.0, 0.52, 0.48, 1.0)
+	for x in range(1, 15):
+		var col_off: int = 0 if x < 5 else (1 if x < 10 else 0)
+		var y0: int = 2 + col_off
+		var y1: int = 12 + col_off
+		for y in range(y0, y1 + 1):
+			if x == 1 or x == 14 or y == y0 or y == y1:
+				mp.set_pixel(x, y, mp_out)
+			elif x == 5 or x == 10:
+				mp.set_pixel(x, y, mp_sh)
+			elif (x >= 2 and x <= 4 and y >= 4 and y <= 9):
+				mp.set_pixel(x, y, mp_gr)
+			elif (x >= 11 and x <= 13 and y >= 5 and y <= 10):
+				mp.set_pixel(x, y, mp_wa)
+			elif (x >= 6 and x <= 9 and y >= 8 and y <= 10):
+				mp.set_pixel(x, y, mp_gr)
+			elif x >= 6 and x <= 9:
+				mp.set_pixel(x, y, mp_pa)
+			else:
+				mp.set_pixel(x, y, mp_pa if x < 5 else mp_sh)
+	# Pin merah penunjuk arah di panel tengah
+	for pt in [Vector2i(7, 4), Vector2i(8, 4), Vector2i(7, 5), Vector2i(8, 5), Vector2i(7, 6), Vector2i(8, 6)]:
+		mp.set_pixel(pt.x, pt.y, mp_phi if pt == Vector2i(7, 4) else mp_pin)
+	mp.set_pixel(8, 7, mp_out)
+	mp.set_pixel(7, 7, mp_pin)
+	mp.set_pixel(7, 8, mp_out)
+	_cache["icon_map"] = ImageTexture.create_from_image(mp)
+
+	# Ikon sintetis 16x16 untuk Bursa & Analitik Pasar (grafik batang naik + koin emas)
+	var mk := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	mk.fill(Color(0, 0, 0, 0))
+	var mk_out := Color(0.18, 0.12, 0.06, 1.0)
+	var mk_bg := Color(0.95, 0.90, 0.76, 1.0)
+	var mk_b1 := Color(0.84, 0.36, 0.28, 1.0)
+	var mk_b2 := Color(0.90, 0.68, 0.22, 1.0)
+	var mk_b3 := Color(0.28, 0.70, 0.34, 1.0)
+	var mk_coin := Color(0.98, 0.80, 0.24, 1.0)
+	var mk_chi := Color(1.0, 0.95, 0.64, 1.0)
+	for y in range(2, 15):
+		for x in range(1, 15):
+			if y == 2 or y == 14 or x == 1 or x == 14:
+				mk.set_pixel(x, y, mk_out)
+			else:
+				mk.set_pixel(x, y, mk_bg)
+	# Sumbu dasar
+	for x in range(3, 13):
+		mk.set_pixel(x, 12, mk_out)
+	# 3 batang grafik naik
+	for y in range(9, 12):
+		mk.set_pixel(3, y, mk_b1)
+		mk.set_pixel(4, y, mk_b1)
+	for y in range(7, 12):
+		mk.set_pixel(6, y, mk_b2)
+		mk.set_pixel(7, y, mk_b2)
+	for y in range(4, 12):
+		mk.set_pixel(9, y, mk_b3)
+		mk.set_pixel(10, y, mk_b3)
+		mk.set_pixel(11, y, mk_b3)
+	# Koin emas kecil di kanan-atas
+	for pt in [Vector2i(12, 3), Vector2i(13, 3), Vector2i(12, 4), Vector2i(13, 4), Vector2i(12, 5), Vector2i(13, 5)]:
+		mk.set_pixel(pt.x, pt.y, mk_chi if pt == Vector2i(12, 3) else mk_coin)
+	_cache["icon_market"] = ImageTexture.create_from_image(mk)
+
+	# Ikon sintetis Perangkap Tikus (papan kayu, palang kawat logam, umpan kuning)
+	var rt := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	rt.fill(Color(0, 0, 0, 0))
+	var rt_out := Color(0.18, 0.11, 0.06, 1.0)
+	var rt_wood := Color(0.68, 0.46, 0.24, 1.0)
+	var rt_dark := Color(0.50, 0.32, 0.16, 1.0)
+	var rt_wire := Color(0.76, 0.80, 0.84, 1.0)
+	var rt_bait := Color(0.98, 0.82, 0.24, 1.0)
+	for y in range(5, 13):
+		for x in range(2, 14):
+			if y == 5 or y == 12 or x == 2 or x == 13:
+				rt.set_pixel(x, y, rt_out)
+			else:
+				rt.set_pixel(x, y, rt_wood if (y < 9) else rt_dark)
+	# Palang kawat lengkung logam
+	for x in range(4, 12):
+		rt.set_pixel(x, 4, rt_wire)
+	for y in range(5, 10):
+		rt.set_pixel(4, y, rt_wire)
+		rt.set_pixel(11, y, rt_wire)
+	for x in range(4, 12):
+		rt.set_pixel(x, 8, rt_wire)
+	# Umpan kuning kecil (keju/jagung)
+	for pt in [Vector2i(7, 9), Vector2i(8, 9), Vector2i(7, 10), Vector2i(8, 10)]:
+		rt.set_pixel(pt.x, pt.y, rt_bait)
+	_cache["icon_rat_trap"] = ImageTexture.create_from_image(rt)
+
 
 func _load_meta() -> void:
 	if not FileAccess.file_exists(META_PATH):

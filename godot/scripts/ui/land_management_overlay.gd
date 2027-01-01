@@ -28,6 +28,7 @@ var selected_tile: Vector2i = Vector2i(FARM_X0, FARM_Y0)
 
 var _farm: FarmField = null
 var _root: Control
+var _panel: PanelContainer
 var _tab_ov_btn: Button
 var _tab_shop_btn: Button
 var _gold_lbl: Label
@@ -60,20 +61,14 @@ func _build() -> void:
 	dim.color = Color(0.03, 0.02, 0.05, 0.58)
 	_root.add_child(dim)
 
-	var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 16)
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -580
-	panel.offset_right = 580
-	panel.offset_top = -330
-	panel.offset_bottom = 330
-	_root.add_child(panel)
+	_panel = UITheme.make_panel(Game.sprites, "paper", 16)
+	_root.add_child(_panel)
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
 
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
-	panel.add_child(outer)
+	_panel.add_child(outer)
 
 	# Header
 	var header := HBoxContainer.new()
@@ -152,7 +147,7 @@ func _build() -> void:
 	left_vb.add_theme_constant_override("separation", 6)
 	body_hb.add_child(left_vb)
 
-	left_vb.add_child(UITheme.make_label("Peta Petak Kebun (10×6) — klik petak untuk inspeksi", UITheme.SMALL, UITheme.INK, false))
+	left_vb.add_child(UITheme.make_label("Peta Kebun — klik petak untuk melihat detail", UITheme.SMALL, UITheme.INK, false))
 
 	var grid_panel := PanelContainer.new()
 	var g_sb := StyleBoxFlat.new()
@@ -171,10 +166,10 @@ func _build() -> void:
 	grid_panel.add_child(_plot_grid)
 
 	var legend_lbl: Label = UITheme.make_label(
-		"Warna: [Coklat] Belum cangkul  [Hijau] Sehat  [Biru] Genang  [Oranye] Gulma  [Ungu] pH\nKode: 2=Gembur  M=Mulsa  G=Gulma  !=Hama/Sakit  (I/D: Tech Lv.2)",
+		"Warna: Coklat belum diolah · Hijau sehat · Biru tergenang · Oranye gulma · Ungu pH\nTanda: 2 gembur · M mulsa · G gulma · ! hama/sakit",
 		UITheme.SMALL, UITheme.INK_DIM, false
 	)
-	legend_lbl.custom_minimum_size = Vector2(560, 0)
+	legend_lbl.custom_minimum_size = Vector2(460, 0)
 	legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_vb.add_child(legend_lbl)
 
@@ -208,31 +203,44 @@ func _build() -> void:
 	outer.add_child(_shop_view)
 
 	var shop_intro: Label = UITheme.make_label(
-		"Beli sarana lahan lalu pasang ke Hotbar (3–7) lewat Tas (G). Unit Irigasi & Drainase terbuka di Tech Level 2 (Coming Soon).",
+		"Sarana perawatan tanah. Setelah dibeli, pasang ke slot 3–7 lewat Tas (G).",
 		UITheme.SMALL, UITheme.INK_DIM, false
 	)
 	shop_intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_view.add_child(shop_intro)
 
+	var shop_scroll := ScrollContainer.new()
+	shop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_shop_view.add_child(shop_scroll)
+
 	_shop_grid = GridContainer.new()
 	_shop_grid.columns = 3
+	_shop_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shop_grid.add_theme_constant_override("h_separation", 10)
 	_shop_grid.add_theme_constant_override("v_separation", 10)
-	_shop_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_shop_view.add_child(_shop_grid)
+	shop_scroll.add_child(_shop_grid)
 
 	# Footer
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 10)
 	outer.add_child(footer)
 
-	_status_lbl = UITheme.make_label("L / Esc tutup  •  Sumur desa juga mengisi air +50", UITheme.SMALL, UITheme.INK_DIM, false)
+	_status_lbl = UITheme.make_label("Tekan L atau Esc untuk menutup  ·  Sumur desa mengisi +50 air", UITheme.SMALL, UITheme.INK_DIM, false)
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_child(_status_lbl)
 
 	var btn_close: Button = UITheme.make_button("Tutup", Game.sprites, UITheme.SMALL, Vector2(140, 38))
 	btn_close.pressed.connect(close)
 	footer.add_child(btn_close)
+
+
+func _relayout() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	UITheme.fit_centered_panel(_panel, vp, 1140.0, 650.0)
+	if _shop_grid != null:
+		_shop_grid.columns = 2 if vp.x < 1100.0 else 3
 
 
 func open(farm_ref: FarmField, start_tab: int = TAB_OVERVIEW, focus_tile: Vector2i = Vector2i(-1, -1)) -> void:
@@ -241,6 +249,7 @@ func open(farm_ref: FarmField, start_tab: int = TAB_OVERVIEW, focus_tile: Vector
 	if focus_tile.x >= FARM_X0 and focus_tile.x < FARM_X0 + FARM_W and focus_tile.y >= FARM_Y0 and focus_tile.y < FARM_Y0 + FARM_H:
 		selected_tile = focus_tile
 	_status_msg = ""
+	_relayout()
 	_rebuild()
 	is_open = true
 	visible = true
@@ -371,7 +380,7 @@ func _rebuild() -> void:
 		_status_lbl.text = _status_msg
 		_status_lbl.add_theme_color_override("font_color", _status_col)
 	else:
-		_status_lbl.text = "L / Esc tutup  •  Sumur desa juga mengisi air +50"
+		_status_lbl.text = "Tekan L atau Esc untuk menutup  ·  Sumur desa mengisi +50 air"
 		_status_lbl.add_theme_color_override("font_color", UITheme.INK_DIM)
 
 	if current_tab == TAB_OVERVIEW:
@@ -388,12 +397,15 @@ func _rebuild_overview() -> void:
 
 	var sum: Dictionary = _farm.land_summary() if _farm != null else {}
 	var tilled: int = int(sum.get("tilled", 0))
-	_summary_box.add_child(_make_stat_chip("Petak", "%d/60 (Lv2:%d)" % [tilled, int(sum.get("stage2", 0))], Color(0.45, 0.34, 0.22)))
-	_summary_box.add_child(_make_stat_chip("Subur / NPK", "%d%% (%d/%d/%d)" % [int(sum.get("avg_fertility", 0)), int(sum.get("avg_n", 0)), int(sum.get("avg_p", 0)), int(sum.get("avg_k", 0))], Color(0.24, 0.56, 0.28)))
-	_summary_box.add_child(_make_stat_chip("Lembap / pH", "%d%% | %.1f" % [int(sum.get("avg_moisture", 0)), float(sum.get("avg_ph", 6.5))], Color(0.22, 0.48, 0.72)))
-	var tech_units: int = int(sum.get("irrigation_units", 0)) + int(sum.get("drainage_units", 0))
-	_summary_box.add_child(_make_stat_chip("Teknologi", ("%d unit aktif" % tech_units) if tech_units > 0 else "Tech Lv.2 (Segera)", Color(0.38, 0.42, 0.48)))
-	_summary_box.add_child(_make_stat_chip("Gulma / Genang", "%d / %d" % [int(sum.get("weeds", 0)), int(sum.get("waterlogged", 0))], Color(0.76, 0.44, 0.16)))
+	var weeds_n: int = int(sum.get("weeds", 0))
+	var wlog_n: int = int(sum.get("waterlogged", 0))
+	var avg_ph: float = float(sum.get("avg_ph", 6.5))
+	_summary_box.add_child(_make_stat_chip("Petak Diolah", "%d / 60" % tilled, Color(0.45, 0.34, 0.22)))
+	_summary_box.add_child(_make_stat_chip("Kesuburan", "%d%%" % int(sum.get("avg_fertility", 0)), Color(0.24, 0.56, 0.28)))
+	_summary_box.add_child(_make_stat_chip("Kelembapan", "%d%%" % int(sum.get("avg_moisture", 0)), Color(0.22, 0.48, 0.72)))
+	_summary_box.add_child(_make_stat_chip("pH Tanah", "%.1f · %s" % [avg_ph, FarmField.ph_status(avg_ph)], Color(0.56, 0.36, 0.62)))
+	var care_txt: String = "Semua aman" if (weeds_n == 0 and wlog_n == 0) else ("%d gulma · %d genang" % [weeds_n, wlog_n])
+	_summary_box.add_child(_make_stat_chip("Perawatan", care_txt, Color(0.76, 0.44, 0.16) if (weeds_n + wlog_n) > 0 else Color(0.24, 0.56, 0.28)))
 
 	for dy in range(FARM_H):
 		for dx in range(FARM_W):
@@ -466,19 +478,19 @@ func _rebuild_inspector() -> void:
 	var last_c: String = str(p.get("last_crop", ""))
 	var rep_c: int = int(p.get("repeat_count", 0))
 
-	_inspector_box.add_child(UITheme.make_label("Pengolahan: %s" % ("Gembur (Tahap 2, +5% kecambah)" if till_st >= 2 else "Dicangkul (Tahap 1)"), UITheme.SMALL, UITheme.INK, false))
-	_inspector_box.add_child(UITheme.make_label("Kesuburan: %d%%   |   N: %d  P: %d  K: %d" % [fert, n_v, p_v, k_v], UITheme.SMALL, UITheme.INK, false))
-	_inspector_box.add_child(UITheme.make_label("Kelembapan: %d%%   |   pH: %.1f (%s)" % [moist, ph, FarmField.ph_status(ph)], UITheme.SMALL, UITheme.INK, false))
+	_inspector_box.add_child(UITheme.make_label("Pengolahan: %s" % ("Gembur (Tahap 2)" if till_st >= 2 else "Dicangkul (Tahap 1)"), UITheme.SMALL, UITheme.INK, false))
+	_inspector_box.add_child(UITheme.make_label("Kesuburan: %d%%  ·  N %d · P %d · K %d" % [fert, n_v, p_v, k_v], UITheme.SMALL, UITheme.INK, false))
+	_inspector_box.add_child(UITheme.make_label("Kelembapan: %d%%  ·  pH %.1f (%s)" % [moist, ph, FarmField.ph_status(ph)], UITheme.SMALL, UITheme.INK, false))
 	if bool(p.get("has_irrigation", false)) or bool(p.get("has_drainage", false)) or irr_cov or dr_cov:
-		_inspector_box.add_child(UITheme.make_label("Irigasi: %s   |   Drainase: %s" % [
-			"Unit di sini" if bool(p.get("has_irrigation", false)) else ("Terjangkau (+)" if irr_cov else "Tech Lv.2"),
-			"Unit di sini" if bool(p.get("has_drainage", false)) else ("Terjangkau (+)" if dr_cov else "Tech Lv.2"),
+		_inspector_box.add_child(UITheme.make_label("Irigasi: %s  ·  Drainase: %s" % [
+			"Aktif" if irr_cov else "Tech Lv.2",
+			"Aktif" if dr_cov else "Tech Lv.2",
 		], UITheme.SMALL, UITheme.INK, false))
 	else:
-		_inspector_box.add_child(UITheme.make_label("Irigasi & Drainase: Tech Level 2 (Coming Soon)", UITheme.SMALL, UITheme.INK_DIM, false))
-	_inspector_box.add_child(UITheme.make_label("Mulsa: %s   |   Gulma: Lv.%d (hari %d/3)   |   Genang: %d/3" % [
+		_inspector_box.add_child(UITheme.make_label("Irigasi & Drainase: segera hadir di Tech Lv.2", UITheme.SMALL, UITheme.INK_DIM, false))
+	_inspector_box.add_child(UITheme.make_label("Mulsa: %s  ·  Gulma: %d/3 hari  ·  Genang: %d/3 hari" % [
 		("%d hari" % mulch_d) if mulch_d > 0 else "Tidak ada",
-		weed_l, weed_d, wlog_d,
+		weed_d if weed_l > 0 else 0, wlog_d,
 	], UITheme.SMALL, UITheme.INK, false))
 
 	if p["crop"] != null:
@@ -562,12 +574,12 @@ func _rebuild_shop() -> void:
 		top_r.add_child(t_vb)
 		t_vb.add_child(UITheme.make_label(str(item["name"]), UITheme.UI, UITheme.INK_DIM if coming_soon else UITheme.INK, false))
 		if coming_soon:
-			t_vb.add_child(UITheme.make_label("Tech Level 2  •  Coming Soon", UITheme.SMALL, Color(0.45, 0.36, 0.24), false))
+			t_vb.add_child(UITheme.make_label("Segera hadir di Tech Lv.2", UITheme.SMALL, Color(0.45, 0.36, 0.24), false))
 		else:
-			t_vb.add_child(UITheme.make_label("%s  •  Stok: %d  •  %d keping" % [str(SLOT_HINTS.get(sid, "")), stock, price], UITheme.SMALL, UITheme.INK_DIM, false))
+			t_vb.add_child(UITheme.make_label("Stok: %d  ·  %d keping" % [stock, price], UITheme.SMALL, UITheme.INK_DIM, false))
 
 		var d_lbl: Label = UITheme.make_label(str(item.get("desc", "")), UITheme.SMALL, UITheme.INK_DIM if coming_soon else UITheme.INK, false)
-		d_lbl.custom_minimum_size = Vector2(300, 56)
+		d_lbl.custom_minimum_size = Vector2(240, 54)
 		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(d_lbl)
 
@@ -576,7 +588,7 @@ func _rebuild_shop() -> void:
 		vb.add_child(btn_row)
 
 		if coming_soon:
-			var b_lock: Button = UITheme.make_button("Segera Hadir (Tech Lv.2)", Game.sprites, UITheme.SMALL, Vector2(278, 38))
+			var b_lock: Button = UITheme.make_button("Segera Hadir · Tech Lv.2", Game.sprites, UITheme.SMALL, Vector2(240, 38))
 			b_lock.disabled = true
 			btn_row.add_child(b_lock)
 		else:

@@ -16,7 +16,7 @@
   "gggggggggdddddddbddddddddggggggdggggsssssssggg",
   "ggggggggggggggggwgggggggdggggggdgggggggsgggggg",
   "ggggggggggggggggwgggggcccccggggddddggggggggggg",
-  "gggggggggwwwwgggwgggggcccccdddddgggggggggggggg",
+  "gggggggggwwwwgggwgggggcccccddddddddddddddddddd",
   "ggggggggwwwwwwwwwgggggcccccggggggggggggggggggg",
   "gggggggggwwwwgggggggggccccccccgggggggggggggggg",
   "ggggggggggggggggggddddccccccccgggggggggggggggg",
@@ -1868,30 +1868,30 @@
    "script": "wira_talk",
    "prompt": "Bicara",
    "schedule": [
-    [
-     360,
-     7,
-     19,
+	[
+	 360,
+	 7,
+	 19,
      "down"
-    ],
-    [
-     540,
-     20,
-     22,
+	],
+	[
+	 540,
+	 20,
+	 22,
      "down"
-    ],
-    [
-     840,
-     23,
-     15,
+	],
+	[
+	 840,
+	 23,
+	 15,
      "right"
-    ],
-    [
-     1080,
-     8,
-     19,
+	],
+	[
+	 1080,
+	 8,
+	 19,
      "down"
-    ]
+	]
    ]
   },
   {
@@ -1905,30 +1905,30 @@
    "script": "mira_talk",
    "prompt": "Bicara",
    "schedule": [
-    [
-     360,
-     40,
-     8,
+	[
+	 360,
+	 40,
+	 8,
      "left"
-    ],
-    [
-     690,
-     24,
-     18,
+	],
+	[
+	 690,
+	 24,
+	 18,
      "down"
-    ],
-    [
-     900,
-     40,
-     8,
+	],
+	[
+	 900,
+	 40,
+	 8,
      "left"
-    ],
-    [
-     1170,
-     33,
-     15,
+	],
+	[
+	 1170,
+	 33,
+	 15,
      "down"
-    ]
+	]
    ]
   },
   {
@@ -1953,36 +1953,36 @@
    "script": "lastri_talk",
    "prompt": "Bicara",
    "schedule": [
-    [
-     360,
-     36,
-     14,
+	[
+	 360,
+	 36,
+	 14,
      "left"
-    ],
-    [
-     600,
-     13,
-     10,
+	],
+	[
+	 600,
+	 13,
+	 10,
      "left"
-    ],
-    [
-     780,
-     36,
-     14,
+	],
+	[
+	 780,
+	 36,
+	 14,
      "left"
-    ],
-    [
-     1020,
-     22,
-     17,
+	],
+	[
+	 1020,
+	 22,
+	 17,
      "right"
-    ],
-    [
-     1200,
-     34,
-     15,
+	],
+	[
+	 1200,
+	 34,
+	 15,
      "down"
-    ]
+	]
    ]
   },
   {
@@ -1996,24 +1996,24 @@
    "script": "rentenir_talk",
    "prompt": "Bayar utang",
    "schedule": [
-    [
-     360,
-     23,
-     19,
+	[
+	 360,
+	 23,
+	 19,
      "up"
-    ],
-    [
-     750,
-     25,
-     15,
+	],
+	[
+	 750,
+	 25,
+	 15,
      "left"
-    ],
-    [
-     960,
-     23,
-     19,
+	],
+	[
+	 960,
+	 23,
+	 19,
      "up"
-    ]
+	]
    ]
   },
   {
@@ -2027,30 +2027,30 @@
    "script": "sari_talk",
    "prompt": "Bicara",
    "schedule": [
-    [
-     360,
-     29,
-     32,
+	[
+	 360,
+	 29,
+	 32,
      "down"
-    ],
-    [
-     720,
-     32,
-     28,
+	],
+	[
+	 720,
+	 32,
+	 28,
      "left"
-    ],
-    [
-     840,
-     32,
-     32,
+	],
+	[
+	 840,
+	 32,
+	 32,
      "left"
-    ],
-    [
-     1050,
-     32,
-     28,
+	],
+	[
+	 1050,
+	 32,
+	 28,
      "left"
-    ]
+	]
    ]
   },
   {
@@ -2064,24 +2064,24 @@
    "script": "joko_talk",
    "prompt": "Bicara",
    "schedule": [
-    [
-     330,
-     36,
-     11,
+	[
+	 330,
+	 36,
+	 11,
      "up"
-    ],
-    [
-     1080,
-     26,
-     15,
+	],
+	[
+	 1080,
+	 26,
+	 15,
      "left"
-    ],
-    [
-     1260,
-     36,
-     11,
+	],
+	[
+	 1260,
+	 36,
+	 11,
      "up"
-    ]
+	]
    ]
   },
   {
@@ -2097,30 +2097,30 @@
    "wander": 3,
    "speed": 1.9,
    "schedule": [
-    [
-     360,
-     19,
-     15,
+	[
+	 360,
+	 19,
+	 15,
      "down"
-    ],
-    [
-     660,
-     24,
-     20,
+	],
+	[
+	 660,
+	 24,
+	 20,
      "down"
-    ],
-    [
-     900,
-     30,
-     10,
+	],
+	[
+	 900,
+	 30,
+	 10,
      "down"
-    ],
-    [
-     1110,
-     34,
-     15,
+	],
+	[
+	 1110,
+	 34,
+	 15,
      "down"
-    ]
+	]
    ]
   },
   {

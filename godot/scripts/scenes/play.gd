@@ -36,6 +36,9 @@ var inv_overlay: PauseInventory.InventoryOverlay
 var seed_catalog_overlay: SeedCatalogOverlay
 var land_overlay: LandManagementOverlay
 var planting_overlay: PlantingTechniquesOverlay
+var crop_care_overlay: CropCareOverlay
+var map_overlay: WorldMapOverlay
+var market_overlay: MarketOverlay
 var quest_overlay: QuestJournal.QuestOverlay
 var journal_overlay: QuestJournal.JournalOverlay
 var minigame_overlay: MinigameOverlay
@@ -72,6 +75,11 @@ var _visit_report: Dictionary = {}
 var _cutscenes: Array[Callable] = []
 var _want_quests: bool = false
 var _want_seed_shop: bool = false
+var _want_land_shop: bool = false
+var _want_care_shop: bool = false
+var _want_market: bool = false
+var _want_market_tab: int = 0
+var _city_crowd_spawned: bool = false
 var _intro_banner_done: bool = false
 var _floaters: Array = []    # [[wx, wy, text, icon_name, age, Color], ...]
 var _motes: Array = []
@@ -163,12 +171,243 @@ func _setup_data() -> void:
 			player.gy = py
 
 	_update_dynamic_blockers()
+	_try_spawn_city_crowd()
+	_sync_visiting_brokers()
+	if Game.exploration != null:
+		Game.exploration.sync_from_world(map_data)
+		Game.exploration.explore_around(player.gx, player.gy, map_data)
 	_rebuild_hotbar()
 
 	var mrng := RandomNumberGenerator.new()
 	mrng.seed = seed_val
 	for _i in range(90):
 		_motes.append([mrng.randf(), mrng.randf(), mrng.randf_range(0.0, TAU), mrng.randf_range(0.7, 1.3)])
+
+
+func _is_city_open() -> bool:
+	if map_data == null:
+		return false
+	var ch: Dictionary = map_data.chunks.get(Vector2i(3, 1), {})
+	return not ch.is_empty() and str(ch.get("state", "hidden")) != "hidden"
+
+
+func _try_spawn_city_crowd() -> void:
+	if _city_crowd_spawned or not _is_city_open():
+		return
+	_city_crowd_spawned = true
+
+	# 11 Pedagang tetap DI DALAM jendela terbuka tenda lapak Pusat Kota (Kota Lembah)
+	# Berdasarkan peta piksel stall.png (57x70, anchor [29, 55]), jendela terbuka di bawah atap loreng berada
+	# di (sx + 0.94, sy - 0.56) (depth < stall.depth), dengan interact_offset [-0.30, 1.56] di depan meja.
+	var stall_merchants: Array[Dictionary] = [
+		{"id": "merc_rina", "name": "Bu Rina", "sprite": "lastri", "sx": 51, "sy": 20, "script": "@city_merchant:market_0", "prompt": "Lapak Sayur", "tint": Color(1.00, 0.88, 0.78)},
+		{"id": "merc_hendra", "name": "Pak Hendra", "sprite": "joko", "sx": 58, "sy": 20, "script": "@city_merchant:market_1", "prompt": "Lapak Buah", "tint": Color(0.84, 0.94, 0.86)},
+		{"id": "merc_dewi", "name": "Bu Dewi", "sprite": "sari", "sx": 51, "sy": 26, "script": "@city_merchant:seed_shop", "prompt": "Bibit Unggul", "tint": Color(0.96, 0.94, 0.74)},
+		{"id": "merc_rudi", "name": "Kang Rudi", "sprite": "darto", "sx": 58, "sy": 26, "script": "@city_merchant:market_0", "prompt": "Lapak Rempah", "tint": Color(0.86, 0.90, 1.00)},
+		{"id": "merc_bambang", "name": "Pak Bambang", "sprite": "wira", "sx": 66, "sy": 20, "script": "@city_merchant:care_shop", "prompt": "Pupuk & Obat", "tint": Color(0.82, 0.96, 0.82)},
+		{"id": "merc_santi", "name": "Mbak Santi", "sprite": "mira", "sx": 73, "sy": 20, "script": "@city_merchant:land_shop", "prompt": "Sarana Lahan", "tint": Color(0.92, 0.84, 1.00)},
+		{"id": "merc_surya", "name": "Pak Surya", "sprite": "bayu", "sx": 66, "sy": 26, "script": "@city_merchant:market_2", "prompt": "Pos Borongan", "tint": Color(1.00, 0.90, 0.72)},
+		{"id": "merc_mei", "name": "Nyonya Mei", "sprite": "lastri", "sx": 73, "sy": 26, "script": "@city_merchant:market_export", "prompt": "Lapak Ekspor", "tint": Color(0.80, 0.94, 1.00)},
+		{"id": "merc_tarno", "name": "Pak Tarno", "sprite": "darto", "sx": 51, "sy": 36, "script": "@city_merchant:market_0", "prompt": "Hasil Bumi", "tint": Color(0.94, 0.86, 0.74)},
+		{"id": "merc_yati", "name": "Bu Yati", "sprite": "sari", "sx": 66, "sy": 36, "script": "@city_merchant:market_0", "prompt": "Lapak Pangan", "tint": Color(1.00, 0.86, 0.92)},
+		{"id": "merc_hendri", "name": "Ko Hendri", "sprite": "joko", "sx": 73, "sy": 36, "script": "@city_merchant:market_export", "prompt": "Lapak Grosir", "tint": Color(0.82, 0.90, 0.98)},
+	]
+	for sm in stall_merchants:
+		var sx: float = float(sm["sx"])
+		var sy: float = float(sm["sy"])
+		if map_data.is_walkable(sx + 0.65, sy + 1.0):
+			_spawn_entities([{
+				"type": "npc",
+				"id": str(sm["id"]),
+				"name": str(sm["name"]),
+				"sprite": str(sm["sprite"]),
+				"x": sx + 0.94,
+				"y": sy - 0.56,
+				"facing": "down",
+				"script": str(sm["script"]),
+				"prompt": str(sm["prompt"]),
+				"role": "merchant",
+				"tint": sm["tint"],
+				"interact_offset": [-0.30, 1.56],
+			}])
+
+	# 16 Pengunjung & warga kota yang aktif berkeliling di seluruh 4 kuadran boulevard & depan lapak
+	var shoppers: Array[Dictionary] = [
+		{"id": "sh_dewi", "name": "Mbak Laras", "sprite": "mira", "x": 55, "y": 23, "tint": Color(1.0, 0.84, 0.90), "sp": 1.25},
+		{"id": "sh_arif", "name": "Mas Arif", "sprite": "bayu", "x": 60, "y": 22, "tint": Color(0.80, 0.92, 1.0), "sp": 1.35},
+		{"id": "sh_ningsih", "name": "Ibu Ningsih", "sprite": "sari", "x": 64, "y": 23, "tint": Color(0.96, 0.94, 0.74), "sp": 1.10},
+		{"id": "sh_slamet", "name": "Pak Slamet", "sprite": "wira", "x": 53, "y": 24, "tint": Color(0.86, 0.88, 0.80), "sp": 1.05},
+		{"id": "sh_nisa", "name": "Teh Nisa", "sprite": "mira", "x": 71, "y": 22, "tint": Color(0.82, 1.0, 0.86), "sp": 1.30},
+		{"id": "sh_galih", "name": "Mas Galih", "sprite": "joko", "x": 75, "y": 23, "tint": Color(1.0, 0.86, 0.72), "sp": 1.20},
+		{"id": "sh_tuti", "name": "Ibu Tuti", "sprite": "lastri", "x": 55, "y": 28, "tint": Color(0.92, 0.82, 1.0), "sp": 1.15},
+		{"id": "sh_bambang", "name": "Pak Darma", "sprite": "darto", "x": 62, "y": 28, "tint": Color(0.84, 0.92, 0.96), "sp": 1.15},
+		{"id": "sh_sinta", "name": "Sinta", "sprite": "mira", "x": 71, "y": 28, "tint": Color(1.0, 0.92, 0.78), "sp": 1.40},
+		{"id": "sh_raka", "name": "Mas Raka", "sprite": "bayu", "x": 67, "y": 24, "tint": Color(0.84, 1.0, 0.94), "sp": 1.30},
+		{"id": "sh_karto", "name": "Mbah Karto", "sprite": "wira", "x": 55, "y": 38, "tint": Color(0.96, 0.88, 0.76), "sp": 1.05},
+		{"id": "sh_yuni", "name": "Mbak Yuni", "sprite": "sari", "x": 63, "y": 39, "tint": Color(0.98, 0.84, 0.82), "sp": 1.20},
+		{"id": "sh_budi", "name": "Mas Budi", "sprite": "joko", "x": 71, "y": 38, "tint": Color(0.88, 0.92, 1.0), "sp": 1.25},
+		{"id": "sh_ani", "name": "Ibu Ani", "sprite": "lastri", "x": 50, "y": 23, "tint": Color(1.0, 0.90, 0.80), "sp": 1.10},
+		{"id": "sh_hendra_k", "name": "Tuan Farhan", "sprite": "darto", "x": 75, "y": 28, "tint": Color(0.86, 0.82, 0.98), "sp": 1.20},
+		{"id": "sh_citra", "name": "Citra", "sprite": "mira", "x": 75, "y": 38, "tint": Color(0.94, 1.0, 0.82), "sp": 1.45},
+	]
+	var roam_pool: Array = [
+		[50, 23], [55, 22], [60, 22], [64, 23], [71, 22], [75, 23],
+		[55, 28], [62, 28], [71, 28], [75, 28], [55, 38], [63, 39],
+		[71, 38], [75, 38], [53, 24], [67, 24],
+	]
+	for i in range(shoppers.size()):
+		var sh: Dictionary = shoppers[i]
+		var sx: int = int(sh["x"])
+		var sy: int = int(sh["y"])
+		if not map_data.is_walkable(float(sx), float(sy)):
+			continue
+		var rpts: Array = []
+		for k in range(6):
+			rpts.append(roam_pool[(i + k * 3) % roam_pool.size()])
+		var entry := {
+			"type": "npc",
+			"id": str(sh["id"]),
+			"name": str(sh["name"]),
+			"sprite": str(sh["sprite"]),
+			"x": sx,
+			"y": sy,
+			"facing": "down",
+			"script": "@market_chatter",
+			"prompt": "Sapa",
+			"role": "shopper",
+			"tint": sh["tint"],
+			"speed": float(sh["sp"]),
+			"roam_points": rpts,
+			"schedule": [
+				[360, sx, sy, "down"],
+			],
+		}
+		_spawn_entities([entry])
+	_sync_visiting_brokers()
+	if world_view != null:
+		world_view.npcs = npcs
+
+
+func _sync_visiting_brokers() -> void:
+	# Hapus NPC tengkulak hari sebelumnya
+	var keep_n: Array[NPCEntity] = []
+	for n in npcs:
+		if n.role != "tengkulak":
+			keep_n.append(n)
+	npcs = keep_n
+	var keep_it: Array[Dictionary] = []
+	for it in interactables:
+		var ne: Variant = it["npc"]
+		if ne != null and (ne as NPCEntity).role == "tengkulak":
+			continue
+		keep_it.append(it)
+	interactables = keep_it
+
+	if Game.market == null:
+		return
+	var city_open: bool = _is_city_open()
+	for b in Game.market.visiting_brokers():
+		var sm: Array = b.get("spot_morning", MarketSystem.BROKER_VILLAGE_FALLBACK)
+		var sa: Array = b.get("spot_afternoon", MarketSystem.BROKER_VILLAGE_FALLBACK)
+		var is_farm_morning: bool = (int(sm[0]) == MarketSystem.BROKER_MORNING_FARM[0] and int(sm[1]) == MarketSystem.BROKER_MORNING_FARM[1])
+		if not is_farm_morning and not city_open:
+			continue
+		var mx: int = int(sm[0])
+		var my: int = int(sm[1])
+		var ax: int = int(sa[0]) if city_open else MarketSystem.BROKER_VILLAGE_FALLBACK[0]
+		var ay: int = int(sa[1]) if city_open else MarketSystem.BROKER_VILLAGE_FALLBACK[1]
+		if not map_data.is_walkable(float(mx), float(my)):
+			mx = ax
+			my = ay
+		if not map_data.is_walkable(float(mx), float(my)):
+			continue
+		if not map_data.is_walkable(float(ax), float(ay)):
+			ax = mx
+			ay = my
+		var t_arr: Array = b.get("tint", [1.0, 1.0, 1.0])
+		var t_col := Color(float(t_arr[0]), float(t_arr[1]), float(t_arr[2])) if t_arr.size() >= 3 else Color.WHITE
+		var broker_roam: Array = [[62, 24], [55, 22], [63, 28], [71, 22], [68, 28], [55, 28]] if city_open else [[19, 23], [19, 20], [23, 19], [25, 17]]
+		var entry := {
+			"type": "npc",
+			"id": "broker_" + str(b["id"]),
+			"name": str(b["name"]),
+			"sprite": str(b["sprite"]),
+			"x": mx,
+			"y": my,
+			"facing": "down",
+			"script": "@tengkulak",
+			"prompt": "Negosiasi",
+			"role": "tengkulak",
+			"broker_id": str(b["id"]),
+			"tint": t_col,
+			"speed": 1.35,
+			"roam_points": broker_roam,
+			"schedule": [
+				[420, mx, my, "down"],
+				[720, ax, ay, "down"],
+			],
+		}
+		_spawn_entities([entry])
+	if world_view != null:
+		world_view.npcs = npcs
+
+
+func _start_broker_dialog(broker_id: String) -> void:
+	if Game.market == null:
+		return
+	var b: Dictionary = Game.market.get_broker(broker_id)
+	if b.is_empty():
+		hud.toasts.push_toast("Tengkulak itu sudah berangkat.")
+		return
+	var cname: String = Game.market.commodity_name(str(b["commodity"]))
+	var tier: Dictionary = Game.market.farming_tier()
+	var b_pct: int = roundi(float(tier["bargain_chance"]) * 100.0)
+	var dleft: int = maxi(1, int(b["deadline_day"]) - Game.clock.day)
+	var tot_val: int = int(b["qty"]) * int(b["unit_price"])
+	var pt: String = str(b.get("portrait", "darto"))
+	var lines: Array[String] = [
+		"label start",
+		"show %s at=center expr=neutral" % pt,
+		"%s: %s" % [pt, str(b["greeting"])],
+		"%s(happy): Kulihat reputasimu %s (Tier %d). Aku cari %d %s (%d bintang+) seharga %d keping/unit (total %d, tenggat %d hari)." % [
+			pt, str(tier["name"]), int(tier["level"]), int(b["qty"]), cname, int(b["min_star"]), int(b["unit_price"]), tot_val, dleft,
+		],
+		"menu",
+	]
+	if bool(b.get("accepted", false)):
+		lines.append("* Serahkan hasil panen sekarang -> deliver")
+	else:
+		lines.append("* Terima kesepakatan (%d/unit) -> accept" % int(b["unit_price"]))
+		if not bool(b.get("bargained", false)):
+			lines.append("* Tawar harga +10%% (peluang %d%%) -> bargain" % b_pct)
+	lines.append("* Jual borongan tunai %s (+8%%) -> instant" % cname)
+	lines.append("* Buka Bursa & Analitik Pasar -> open_mkt")
+	lines.append("* Nanti dulu -> bye")
+	lines.append("label accept")
+	lines.append("emit broker_accept %s" % broker_id)
+	lines.append("hide %s" % pt)
+	lines.append("end")
+	lines.append("label bargain")
+	lines.append("emit broker_bargain %s" % broker_id)
+	lines.append("hide %s" % pt)
+	lines.append("end")
+	lines.append("label deliver")
+	lines.append("emit broker_deliver %s" % broker_id)
+	lines.append("hide %s" % pt)
+	lines.append("end")
+	lines.append("label instant")
+	lines.append("emit broker_instant %s" % broker_id)
+	lines.append("hide %s" % pt)
+	lines.append("end")
+	lines.append("label open_mkt")
+	lines.append("emit open_market_tab 0")
+	lines.append("hide %s" % pt)
+	lines.append("end")
+	lines.append("label bye")
+	lines.append("%s: Baik, aku tunggu kabar baikmu di Pasar Besar!" % pt)
+	lines.append("hide %s" % pt)
+	lines.append("end")
+	vn_overlay.start_inline("\n".join(lines), "broker_" + broker_id, "start", str(b["name"]))
 
 
 func _spawn_entities(ents: Array) -> void:
@@ -180,8 +419,8 @@ func _spawn_entities(ents: Array) -> void:
 			npcs.append(npc)
 			interactables.append({
 				"id": npc.id,
-				"gx": npc.gx,
-				"gy": npc.gy,
+				"gx": npc.gx + npc.interact_offset.x,
+				"gy": npc.gy + npc.interact_offset.y,
 				"script": npc.script_name,
 				"prompt": npc.prompt,
 				"npc": npc,
@@ -301,6 +540,10 @@ func _build_layers() -> void:
 
 	tracker = TrackerCompass.new()
 	add_child(tracker)
+	tracker.minimap_clicked.connect(func() -> void:
+		if _is_gameplay_active() and map_overlay != null:
+			map_overlay.open(map_data, farm, player, npcs, _story_target_info(), world_view.dry)
+	)
 
 	_banner_layer = CanvasLayer.new()
 	_banner_layer.layer = 14
@@ -400,7 +643,7 @@ func _build_layers() -> void:
 	add_child(land_overlay)
 	land_overlay.supply_bought.connect(func(item_id: String, qty: int) -> void:
 		var on_bar: bool = Game.find_hotbar_slot(item_id) != -1
-		var suffix: String = "" if on_bar else " (pasang di Tas G)"
+		var suffix: String = "" if on_bar else " — pasang lewat Tas (G)"
 		hud.toasts.push_toast("+%d  %s%s" % [qty, Game.items.item_name(item_id), suffix], Game.items.get_item(item_id).get("icon", "icon_fertilizer"))
 	)
 	planting_overlay = PlantingTechniquesOverlay.new()
@@ -414,6 +657,43 @@ func _build_layers() -> void:
 		else:
 			Game.sfx.play("error")
 			hud.toasts.push_toast("Hotbar penuh! Kosongkan slot 3–7 di Tas (G).")
+	)
+	crop_care_overlay = CropCareOverlay.new()
+	add_child(crop_care_overlay)
+	crop_care_overlay.care_item_bought.connect(func(item_id: String, qty: int) -> void:
+		var on_bar: bool = Game.find_hotbar_slot(item_id) != -1
+		var suffix: String = "" if on_bar else " — pasang lewat Tas (G)"
+		hud.toasts.push_toast("+%d  %s%s" % [qty, Game.items.item_name(item_id), suffix], Game.items.get_item(item_id).get("icon", "icon_crop_care"))
+	)
+	map_overlay = WorldMapOverlay.new()
+	add_child(map_overlay)
+	market_overlay = MarketOverlay.new()
+	add_child(market_overlay)
+	market_overlay.trade_completed.connect(func(kind: String, earned: int, _cid: String) -> void:
+		if earned > 0:
+			_quest("earn", earned)
+		if kind == "contract":
+			Game.journal.unlock(["market_contracts_events"])
+		else:
+			Game.journal.unlock(["market_supply_demand"])
+	)
+	market_overlay.locate_broker_requested.connect(func(br: Dictionary) -> void:
+		var bid: String = str(br.get("id", ""))
+		var found_npc: bool = false
+		var tx: int = 45
+		var ty: int = 15
+		for n in npcs:
+			if n.role == "tengkulak" and n.broker_id == bid:
+				tx = roundi(n.gx)
+				ty = roundi(n.gy)
+				found_npc = true
+				break
+		if found_npc:
+			Game.set_waypoint(tx, ty, str(br.get("name", "Tengkulak")), "npc")
+			hud.toasts.push_toast("Pin dipasang ke %s!" % str(br.get("name", "Tengkulak")), "icon_coin")
+		else:
+			Game.set_waypoint(45, 15, "Jalan ke Pusat Kota (Timur)", "landmark")
+			hud.toasts.push_toast("%s menunggu di Pusat Kota — ikuti jalan timur!" % str(br.get("name", "Tengkulak")), "icon_map")
 	)
 	quest_overlay = QuestJournal.QuestOverlay.new()
 	add_child(quest_overlay)
@@ -496,8 +776,8 @@ func _rebuild_hotbar() -> void:
 
 
 func _apply_camera_zoom() -> void:
-	var vp_h: float = get_viewport().get_visible_rect().size.y
-	var z: int = maxi(1, int(floor(vp_h / WORLD_VIEW_HEIGHT)))
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var z: int = maxi(1, int(floor(minf(vp.x / 640.0, vp.y / WORLD_VIEW_HEIGHT))))
 	camera.zoom = Vector2(float(z), float(z))
 
 
@@ -507,12 +787,9 @@ func _world_to_screen(wp: Vector2) -> Vector2:
 
 
 func _update_dynamic_blockers() -> void:
+	# NPC tidak memblokir gerak pemain agar pemain tidak pernah terjebak di keramaian pasar/desa.
+	# Kolisi bangunan, tenda, pagar, dan pohon tetap padat melalui map_data.blockers.
 	map_data.dynamic_blockers.clear()
-	var me := Vector2i(roundi(player.gx), roundi(player.gy))
-	for n in npcs:
-		var t := Vector2i(roundi(n.gx), roundi(n.gy))
-		if t != me:
-			map_data.dynamic_blockers[t] = true
 
 
 func _any_overlay_open() -> bool:
@@ -524,6 +801,9 @@ func _any_overlay_open() -> bool:
 		or seed_catalog_overlay.is_open
 		or land_overlay.is_open
 		or planting_overlay.is_open
+		or crop_care_overlay.is_open
+		or (map_overlay != null and map_overlay.is_open)
+		or (market_overlay != null and market_overlay.is_open)
 		or quest_overlay.is_open
 		or journal_overlay.is_open
 		or minigame_overlay.active
@@ -660,7 +940,67 @@ func _story_target_world() -> Dictionary:
 				best_dist = d_i
 				tile = Vector2i(roundi(float(it["gx"])), roundi(float(it["gy"])))
 	var wpt: Vector2 = Iso.grid_to_world(float(tile.x), float(tile.y))
-	return {"pos": Vector2(wpt.x, wpt.y - 30.0 - map_data.lift_at(float(tile.x), float(tile.y))), "raw": wpt}
+	return {"pos": Vector2(wpt.x, wpt.y - 30.0 - map_data.lift_at(float(tile.x), float(tile.y))), "raw": wpt, "tile": tile}
+
+
+func _story_target_info() -> Dictionary:
+	var stgt: Dictionary = _story_target_world()
+	if stgt.is_empty():
+		return {"has_target": false}
+	var raw_t: Vector2 = stgt["raw"]
+	var g_t: Vector2 = Iso.world_to_grid(raw_t.x, raw_t.y)
+	var tile_t: Vector2i = stgt["tile"] if stgt.has("tile") else Vector2i(roundi(g_t.x), roundi(g_t.y))
+	var label_s: String = "Tujuan Cerita"
+	var beat: Dictionary = Game.storyline.current()
+	if not beat.is_empty():
+		label_s = str(beat.get("text", label_s))
+		var t_def: Dictionary = beat.get("target", {})
+		if str(t_def.get("npc", "")) != "":
+			var want_id: String = str(t_def["npc"])
+			for n in npcs:
+				if n.id == want_id:
+					label_s = n.display_name
+					break
+	return {"has_target": true, "tile": tile_t, "label": label_s}
+
+
+func _active_compass_target() -> Dictionary:
+	var wp: Dictionary = Game.get_waypoint()
+	if not wp.is_empty():
+		var wtx: int = int(wp["x"])
+		var wty: int = int(wp["y"])
+		var wpt_p: Vector2 = Iso.grid_to_world(float(wtx), float(wty))
+		return {
+			"pos": Vector2(wpt_p.x, wpt_p.y - 30.0 - map_data.lift_at(float(wtx), float(wty))),
+			"raw": wpt_p,
+			"tile": Vector2i(wtx, wty),
+			"label": str(wp.get("label", "Pin")),
+			"is_pin": true,
+		}
+	var stgt: Dictionary = _story_target_world()
+	if stgt.is_empty():
+		return {}
+	var info: Dictionary = _story_target_info()
+	stgt["label"] = str(info.get("label", ""))
+	stgt["tile"] = info.get("tile", Vector2i.ZERO)
+	stgt["is_pin"] = false
+	return stgt
+
+
+func _update_exploration() -> void:
+	if Game.exploration == null:
+		return
+	var res: Dictionary = Game.exploration.explore_around(player.gx, player.gy, map_data)
+	for rg in res.get("new_regions", []):
+		hud.toasts.push_toast("Peta wilayah terbuka: %s (%s)" % [str(rg["name"]), str(rg["dir_tag"])], "icon_map")
+	var wp: Dictionary = Game.get_waypoint()
+	if not wp.is_empty():
+		var dist: float = Vector2(player.gx - float(wp["x"]), player.gy - float(wp["y"])).length()
+		if dist <= 2.2:
+			var arr_lbl: String = str(wp.get("label", "Tujuan"))
+			Game.clear_waypoint()
+			Game.sfx.play("quest")
+			hud.toasts.push_toast("Tiba di tujuan: " + arr_lbl, "icon_map")
 
 
 func _sync_vn_vars() -> void:
@@ -726,7 +1066,7 @@ func _on_vn_event(event_name: String, args: Array) -> void:
 		"sell_all":
 			var drought_b: float = StorySystem.DROUGHT_PRICE_BONUS if Game.story.is_drought() else 0.0
 			var shared_b: float = SHARE_PRICE_BONUS if bool(Game.get_var("shared_water", false)) else 0.0
-			var res: Dictionary = Game.inv.sell_all_produce(drought_b, shared_b)
+			var res: Dictionary = Game.market.sell_all_to_local(Game.inv, Game.clock.season(), drought_b, shared_b)
 			var total: int = int(res["total"])
 			if int(res["drought_bonus"]) > 0:
 				hud.toasts.push_toast("Kemarau: harga naik, +%d keping" % int(res["drought_bonus"]))
@@ -735,8 +1075,9 @@ func _on_vn_event(event_name: String, args: Array) -> void:
 			Game.set_var("last_sale", total)
 			if total > 0:
 				Game.sfx.play("coin")
+				Game.journal.unlock(["market_supply_demand"])
 				_quest("earn", total)
-				hud.toasts.push_toast("Terjual! +%d keping" % total, "icon_coin")
+				hud.toasts.push_toast("Terjual! +%d keping (harga Pasar Lokal)" % total, "icon_coin")
 			else:
 				hud.toasts.push_toast("Belum ada hasil panen untuk dijual")
 		"sleep":
@@ -761,6 +1102,64 @@ func _on_vn_event(event_name: String, args: Array) -> void:
 			_want_quests = true
 		"open_seed_shop":
 			_want_seed_shop = true
+		"open_land_shop":
+			_want_land_shop = true
+		"open_care_shop":
+			_want_care_shop = true
+		"open_market":
+			_want_market = true
+			_want_market_tab = MarketOverlay.TAB_TRADE
+		"open_market_tab":
+			_want_market = true
+			_want_market_tab = int(args[0]) if args.size() > 0 else MarketOverlay.TAB_TRADE
+		"broker_accept":
+			var bid_a: String = str(args[0]) if args.size() > 0 else ""
+			var ra: Dictionary = Game.market.accept_broker_deal(bid_a)
+			if bool(ra["ok"]):
+				Game.sfx.play("quest")
+				Game.journal.unlock(["market_contracts_events"])
+				hud.toasts.push_toast("Kesepakatan diteken dengan %s!" % str(ra["contract"]["buyer"]), "icon_coin")
+			else:
+				Game.sfx.play("error")
+				hud.toasts.push_toast(str(ra.get("reason", "Gagal menyepakati.")))
+		"broker_bargain":
+			var bid_b: String = str(args[0]) if args.size() > 0 else ""
+			var r_seed: int = (int(Game.get_var("world_seed", 20240)) * 31 + Game.clock.day * 17 + bid_b.hash()) & 0x7FFFFFFF
+			var rb: Dictionary = Game.market.bargain_broker(bid_b, r_seed)
+			if bool(rb["ok"]) and bool(rb["success"]):
+				Game.sfx.play("coin")
+				hud.toasts.push_toast("Tawar sukses! Harga naik %d→%d/unit!" % [int(rb["old_price"]), int(rb["new_price"])], "icon_coin")
+			else:
+				Game.sfx.play("error")
+				hud.toasts.push_toast("Tawaran ditolak (%d%% peluang). Harga tetap." % int(rb.get("chance", 35)))
+		"broker_deliver":
+			var bid_d: String = str(args[0]) if args.size() > 0 else ""
+			var b_info: Dictionary = Game.market.get_broker(bid_d)
+			var rd: Dictionary = Game.market.deliver_contract(Game.inv, str(b_info.get("offer_id", "")))
+			if bool(rd["ok"]):
+				Game.sfx.play("quest" if bool(rd["completed"]) else "coin")
+				_quest("earn", int(rd["payout"]))
+				Game.journal.unlock(["market_contracts_events"])
+				var extra_r: String = (" · TUNTAS +%d Rep!" % int(rd["rep_gain"])) if bool(rd["completed"]) else ""
+				hud.toasts.push_toast("Terkirim %d unit (+%d keping)%s" % [int(rd["sent"]), int(rd["payout"]), extra_r], "icon_coin")
+				if bool(rd.get("tier_up", false)):
+					hud.toasts.push_toast("NAIK TIER: %s!" % str(rd["new_tier_name"]), "ui_star")
+			else:
+				Game.sfx.play("error")
+				hud.toasts.push_toast(str(rd.get("reason", "Gagal kirim.")))
+		"broker_instant":
+			var bid_i: String = str(args[0]) if args.size() > 0 else ""
+			var ri: Dictionary = Game.market.instant_broker_sell(Game.inv, bid_i, Game.clock.season())
+			if bool(ri["ok"]):
+				Game.sfx.play("coin")
+				_quest("earn", int(ri["total"]))
+				Game.journal.unlock(["market_supply_demand"])
+				hud.toasts.push_toast("Borongan terjual! %d unit (+%d keping, +4 Rep)" % [int(ri["qty"]), int(ri["total"])], "icon_coin")
+				if bool(ri.get("tier_up", false)):
+					hud.toasts.push_toast("NAIK TIER: %s!" % str(ri["new_tier_name"]), "ui_star")
+			else:
+				Game.sfx.play("error")
+				hud.toasts.push_toast(str(ri.get("reason", "Tidak ada hasil panen.")))
 		"refill_water":
 			var before_w: int = Game.water_supply()
 			var after_w: int = Game.add_water(50)
@@ -833,8 +1232,8 @@ func _tick_living_world(dt: float, running_player: bool) -> void:
 	for it in interactables:
 		if it["npc"] != null:
 			var ne: NPCEntity = it["npc"]
-			it["gx"] = ne.gx
-			it["gy"] = ne.gy
+			it["gx"] = ne.gx + ne.interact_offset.x
+			it["gy"] = ne.gy + ne.interact_offset.y
 		elif it["owner_critter"] != null:
 			var ce: CritterEntity = it["owner_critter"]
 			it["gx"] = ce.gx
@@ -901,8 +1300,23 @@ func _process(dt: float) -> void:
 			var init_c: String = str(cur_entry.get("crop", "")) if str(cur_entry.get("kind", "")) == "seed" else ""
 			seed_catalog_overlay.open(true, init_c)
 			return
+		if _want_land_shop:
+			_want_land_shop = false
+			land_overlay.open(farm, LandManagementOverlay.TAB_SHOP, _front_tile())
+			return
+		if _want_care_shop:
+			_want_care_shop = false
+			crop_care_overlay.open(farm, CropCareOverlay.TAB_SHOP, _front_tile(), weather)
+			return
+		if _want_market:
+			_want_market = false
+			market_overlay.open(_want_market_tab)
+			return
+		var prev_min: float = Game.clock.minutes
 		if Game.clock.update(dt):
 			_begin_sleep(true)
+		elif Game.clock.minutes > prev_min and Game.clock.minutes <= 18.0 * 60.0:
+			farm.tick_growth(Game.clock.minutes - prev_min, Game.clock.season(), weather, Game.story.is_drought())
 		if not _intro_banner_done and bool(Game.get_var("intro_done", false)):
 			_intro_banner_done = true
 			_show_banner(map_data.map_name.to_upper(), Game.clock.date_label())
@@ -922,6 +1336,7 @@ func _process(dt: float) -> void:
 		else:
 			_step_sfx_t = 0.0
 		_update_world_reveal(dt)
+		_update_exploration()
 		_tick_living_world(dt, player.moving and (running or player.path.size() >= 4))
 		_update_story(false)
 		_update_cursor_tile()
@@ -946,15 +1361,35 @@ func _process(dt: float) -> void:
 	camera.position = Vector2(roundf(_cam_pos.x), roundf(_cam_pos.y))
 
 	_update_prompt_bubble()
-	var stgt: Dictionary = _story_target_world()
-	var has_tgt: bool = not stgt.is_empty()
-	var tgt_sc: Vector2 = _world_to_screen(stgt["pos"]) if has_tgt else Vector2.ZERO
+	var ctgt: Dictionary = _active_compass_target()
+	var has_tgt: bool = not ctgt.is_empty()
+	var tgt_sc: Vector2 = _world_to_screen(ctgt["pos"]) if has_tgt else Vector2.ZERO
 	var steps_n: int = 0
+	var card_s: String = ""
+	var lbl_s: String = ""
+	var is_pin_t: bool = false
+	var tgt_tile: Variant = null
 	if has_tgt:
-		var pp: Vector2 = player.world_position()
-		var raw_t: Vector2 = stgt["raw"]
-		steps_n = int(Vector2(raw_t.x - pp.x, (raw_t.y - pp.y) * 2.0).length() / 16.0)
-	tracker.refresh(dt, active, tgt_sc, has_tgt, steps_n)
+		lbl_s = str(ctgt.get("label", ""))
+		is_pin_t = bool(ctgt.get("is_pin", false))
+		var p_grid := Vector2(player.gx, player.gy)
+		var raw_t: Vector2 = ctgt["raw"]
+		var t_grid: Vector2 = Vector2(float(ctgt["tile"].x), float(ctgt["tile"].y)) if ctgt.has("tile") else Iso.world_to_grid(raw_t.x, raw_t.y)
+		steps_n = MapExploration.grid_steps(p_grid, t_grid)
+		card_s = MapExploration.cardinal_dir(p_grid, t_grid)
+		tgt_tile = ctgt.get("tile", null)
+		if not is_pin_t and tgt_tile is Vector2i and not Game.exploration.is_tile_explored(tgt_tile.x, tgt_tile.y, map_data):
+			lbl_s = "Wilayah tersembunyi"
+	var map_ctx: Dictionary = {
+		"map_data": map_data,
+		"farm": farm,
+		"player": player,
+		"npcs": npcs,
+		"dry": world_view.dry,
+		"target_tile": tgt_tile,
+		"is_pin": is_pin_t,
+	}
+	tracker.refresh(dt, active, tgt_sc, has_tgt, steps_n, lbl_s, card_s, is_pin_t, map_ctx)
 	hud.refresh(dt, Game.clock, Game.inv.gold(), int(Game.get_var("energy", 100)), Game.ENERGY_MAX, Game.inv, active)
 
 
@@ -1063,10 +1498,12 @@ func _update_world_reveal(dt: float) -> void:
 	var res: Dictionary = map_data.update_reveal(player.gx, player.gy, dt, int(Game.get_var("rings_open", 1)))
 	for ch in res["started"]:
 		_spawn_entities(ch["entities"])
+		if str(ch["biome"]) == "city":
+			_try_spawn_city_crowd()
 		var seen_key: String = "seen_%s" % str(ch["biome"])
 		if not bool(Game.get_var(seen_key, false)):
 			Game.set_var(seen_key, true)
-			hud.toasts.push_toast("Wilayah baru: " + str(ch["name"]), "icon_coin" if str(ch["biome"]) == "fields" else "")
+			hud.toasts.push_toast("Wilayah baru: " + str(ch["name"]), "icon_coin" if (str(ch["biome"]) == "fields" or str(ch["biome"]) == "city") else "")
 		_quest("discover", 1, {"biome": str(ch["biome"])})
 	if bool(res["locked"]) and (_time - _fog_toast_t) > 12.0:
 		_fog_toast_t = _time
@@ -1096,6 +1533,12 @@ func _on_hud_quick_action(action_name: String) -> void:
 			var cc_crop: String = str(cur_ec.get("crop", "")) if (str(cur_ec.get("kind", "")) in ["seed", "seedling"]) else ""
 			var cc_var: String = str(cur_ec.get("variety", "")) if (str(cur_ec.get("kind", "")) in ["seed", "seedling"]) else ""
 			planting_overlay.open(farm, PlantingTechniquesOverlay.TAB_TECHNIQUE, _front_tile(), cc_crop, cc_var)
+		"crop_care_panel":
+			crop_care_overlay.open(farm, CropCareOverlay.TAB_MONITOR, _front_tile(), weather)
+		"world_map":
+			map_overlay.open(map_data, farm, player, npcs, _story_target_info(), world_view.dry)
+		"market_panel":
+			market_overlay.open(MarketOverlay.TAB_TRADE)
 
 
 func _input(event: InputEvent) -> void:
@@ -1118,6 +1561,33 @@ func _input(event: InputEvent) -> void:
 			var tc: String = str(ce_t.get("crop", "")) if (str(ce_t.get("kind", "")) in ["seed", "seedling"]) else ""
 			var tv: String = str(ce_t.get("variety", "")) if (str(ce_t.get("kind", "")) in ["seed", "seedling"]) else ""
 			planting_overlay.open(farm, PlantingTechniquesOverlay.TAB_NURSERY, _front_tile(), tc, tv)
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("crop_care_panel"):
+		if crop_care_overlay != null and crop_care_overlay.is_open:
+			crop_care_overlay.close()
+			get_viewport().set_input_as_handled()
+			return
+		elif _is_gameplay_active():
+			crop_care_overlay.open(farm, CropCareOverlay.TAB_MONITOR, _front_tile(), weather)
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("world_map"):
+		if map_overlay != null and map_overlay.is_open:
+			map_overlay.close()
+			get_viewport().set_input_as_handled()
+			return
+		elif _is_gameplay_active():
+			map_overlay.open(map_data, farm, player, npcs, _story_target_info(), world_view.dry)
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("market_panel"):
+		if market_overlay != null and market_overlay.is_open:
+			market_overlay.close()
+			get_viewport().set_input_as_handled()
+			return
+		elif _is_gameplay_active():
+			market_overlay.open(MarketOverlay.TAB_TRADE)
 			get_viewport().set_input_as_handled()
 			return
 	if not _is_gameplay_active():
@@ -1154,12 +1624,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.set_selected(selected_slot)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			Game.last_mouse_down = event.pressed
-			if event.pressed and not hud.is_mouse_over_ui(event.position):
+			if event.pressed and not hud.is_mouse_over_ui(event.position) and not tracker.is_mouse_over_ui(event.position):
 				_last_mouse_pos = event.position
 				_last_mouse_time = _time
 				_handle_world_click(event.position, false)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
-			if not hud.is_mouse_over_ui(event.position):
+			if not hud.is_mouse_over_ui(event.position) and not tracker.is_mouse_over_ui(event.position):
 				_last_mouse_pos = event.position
 				_last_mouse_time = _time
 				_handle_world_click(event.position, true)
@@ -1239,12 +1709,12 @@ func _update_plot_info_panel(tile: Vector2i, entry: Dictionary, var_id: String) 
 	var s_name: String = Game.seeds.soil_name(s_type)
 	var ek: String = str(entry["kind"])
 	if not farm.plots.has(tile):
-		var body_e: String = "Belum dicangkul. Air: %d/100" % Game.water_supply()
+		var body_e: String = "Belum diolah · Air %d" % Game.water_supply()
 		if ek == "seed" or ek == "seedling":
 			var cid_e: String = str(entry["crop"])
 			var s_su: Dictionary = Game.seeds.soil_suitability(cid_e, s_type)
 			var m_su: Dictionary = Game.seeds.season_suitability(cid_e, Game.clock.season())
-			body_e += "\nTanah: %s | Musim: %s" % [str(s_su["label"]), str(m_su["label"])]
+			body_e += "\nTanah %s · Musim %s" % [str(s_su["label"]), str(m_su["label"])]
 		hud.set_plot_info(s_name, body_e, true)
 		return
 
@@ -1256,19 +1726,19 @@ func _update_plot_info_panel(tile: Vector2i, entry: Dictionary, var_id: String) 
 	var n_v: int = int(pl.get("nut_n", fert))
 	var p_v: int = int(pl.get("nut_p", fert))
 	var k_v: int = int(pl.get("nut_k", fert))
-	var title_s: String = "%s • Lv.%d (%d%%)" % [s_name, till_st, fert]
+	var title_s: String = ("%s · Gembur · %d%%" % [s_name, fert]) if till_st >= 2 else ("%s · %d%%" % [s_name, fert])
 	var lines: Array[String] = []
-	lines.append("NPK %d/%d/%d | pH %.1f (%s)" % [n_v, p_v, k_v, ph, FarmField.ph_status(ph)])
-	lines.append("Lembap %d%% | Stok air %d/100" % [moist, Game.water_supply()])
+	lines.append("pH %.1f (%s) · Lembap %d%% · Air %d" % [ph, FarmField.ph_status(ph), moist, Game.water_supply()])
+	lines.append("Nutrisi N %d · P %d · K %d" % [n_v, p_v, k_v])
 	var tags: Array[String] = []
 	if farm.is_irrigated_tile(tile):
-		tags.append("Irig+")
+		tags.append("Irigasi")
 	if farm.is_drained_tile(tile):
-		tags.append("Drain+")
+		tags.append("Drainase")
 	if int(pl.get("mulch_days", 0)) > 0:
-		tags.append("Mulsa %dh" % int(pl["mulch_days"]))
+		tags.append("Mulsa %d hari" % int(pl["mulch_days"]))
 	if not tags.is_empty():
-		lines.append("Sarana: " + " · ".join(tags))
+		lines.append(" · ".join(tags))
 	if pl["crop"] != null:
 		var cid_p: String = str(pl["crop"])
 		var vid_p: String = str(pl.get("variety", "reguler"))
@@ -1276,44 +1746,59 @@ func _update_plot_info_panel(tile: Vector2i, entry: Dictionary, var_id: String) 
 		var wl: int = int(pl.get("water_level", 1 if bool(pl["watered"]) else 0))
 		var wn: int = farm.water_need_for(pl)
 		var csys_p: Dictionary = farm.cropping_system_at(tile, str(Game.planting_config()["pattern"]))
-		var m_short: String = "Pindah" if str(pl.get("method", "direct")) == "transplant" else "Langsung"
-		lines.append("%s %s | Siram %d/%d" % [str(se_p.get("commodity_name", cid_p)), str(se_p.get("variety_name", vid_p)), wl, wn])
-		lines.append("%s • %s/%s • %db • %s" % [
+		var m_short: String = "Tanam pindah" if str(pl.get("method", "direct")) == "transplant" else "Tanam langsung"
+		var phase_lbl: String = CropCare.phase_name(int(pl["stage"]))
+		var h_val_p: int = clampi(int(pl.get("health", 100)), 0, 100)
+		var h_lbl_p: String = str(CropCare.health_tier(h_val_p)["label"])
+		var env_p: Dictionary = CropCare.evaluate_environment(pl, tile, Game.clock.season(), weather, Game.story.is_drought(), Game.seeds, farm)
+		if farm.is_ripe(tile.x, tile.y):
+			lines.append("%s %s · Siap dipanen!" % [str(se_p.get("commodity_name", cid_p)), str(se_p.get("variety_name", vid_p))])
+		else:
+			lines.append("%s %s · %s · Siram %d/%d" % [str(se_p.get("commodity_name", cid_p)), str(se_p.get("variety_name", vid_p)), phase_lbl, wl, wn])
+		lines.append("Sehat %d%% (%s) · Prod %d%%" % [h_val_p, h_lbl_p, int(env_p["score"])])
+		lines.append("%s · %s/%s · %d benih · %s" % [
 			m_short,
 			PlantingTechniques.spacing_label(str(pl.get("spacing", "sedang"))),
 			PlantingTechniques.depth_label(str(pl.get("depth", "sedang"))),
 			int(pl.get("seed_count", 1)),
 			str(csys_p["label"]),
 		])
-		if farm.is_ripe(tile.x, tile.y):
-			lines.append("Siap dipanen!")
 	elif ek == "seed" or ek == "seedling":
 		var cid_s: String = str(entry["crop"])
 		var s_su2: Dictionary = Game.seeds.soil_suitability(cid_s, s_type)
 		var m_su2: Dictionary = Game.seeds.season_suitability(cid_s, Game.clock.season())
 		var fit_p: Dictionary = PlantingTechniques.evaluate_fit(Game.planting_config(), "transplant" if ek == "seedling" else "direct", cid_s, var_id, pl, tile, Game.clock.season(), Game.story.is_drought(), Game.seeds)
-		lines.append("Cocok: %s / %s" % [str(s_su2["label"]), str(m_su2["label"])])
+		lines.append("Cocok: %s · %s" % [str(s_su2["label"]), str(m_su2["label"])])
 		lines.append("Teknik: %s (%d%% tumbuh)" % [str(fit_p["label"]), int(fit_p["germ_preview_pct"])])
 	var warns: Array[String] = []
 	var st_s: String = str(pl.get("status", ""))
-	if st_s == "pest":
-		warns.append("HAMA!")
-	elif st_s == "disease":
-		warns.append("PENYAKIT!")
+	if st_s == "pest" or st_s == "disease":
+		var eff_t: String = CropCare.effective_threat_id(pl)
+		var td_p: Dictionary = CropCare.threat_def(eff_t)
+		if bool(pl.get("threat_diagnosed", false)) and not td_p.is_empty():
+			warns.append("%s → %s" % [str(td_p["name"]), str(td_p["cure_name"])])
+		elif not td_p.is_empty():
+			warns.append("Gejala aneh (cek K): " + str(td_p["symptom_short"]))
+		else:
+			warns.append("Terserang hama" if st_s == "pest" else "Terserang penyakit")
+	if int(pl.get("rodent_trap_days", 0)) > 0:
+		warns.append("Perangkap Tikus %dh" % int(pl["rodent_trap_days"]))
+	if int(pl.get("rodent_damage", 0)) > 0:
+		warns.append("Bekas gigitan Tikus (-%d hasil)" % int(pl["rodent_damage"]))
 	if int(pl.get("weed_level", 0)) > 0:
-		warns.append("Gulma Lv.%d (%d/3h)" % [int(pl["weed_level"]), int(pl.get("weed_days", 0))])
+		warns.append("Ada gulma (%d/3 hari)" % int(pl.get("weed_days", 0)))
 	if moist > 85 and not farm.is_drained_tile(tile):
-		warns.append("GENANG (%d/3h)" % int(pl.get("waterlog_days", 0)))
+		warns.append("Terlalu basah (%d/3 hari)" % int(pl.get("waterlog_days", 0)))
 	if int(pl.get("stress_days", 0)) > 0:
-		warns.append("Stres %d/2h" % int(pl["stress_days"]))
+		warns.append("Stres %d/2 hari" % int(pl["stress_days"]))
 	if bool(pl.get("transplant_shock", false)):
-		warns.append("SyokPindah")
+		warns.append("Syok pindah")
 	if bool(pl.get("forked_root", false)):
-		warns.append("UmbiCabang")
+		warns.append("Umbi bercabang")
 	if int(pl.get("repeat_count", 0)) >= 2:
-		warns.append("Monokultur!")
+		warns.append("Lahan lelah (monokultur)")
 	if not warns.is_empty():
-		lines.append(" ".join(warns))
+		lines.append(" · ".join(warns))
 	hud.set_plot_info(title_s, "\n".join(lines), true)
 
 
@@ -1323,7 +1808,7 @@ func _tool_cost(tool_kind: String, x: int, y: int) -> int:
 	var key := Vector2i(x, y)
 	if farm.plots.has(key) and not str(farm.plots[key].get("status", "")).is_empty() and (tool_kind == "hoe" or tool_kind == "can"):
 		return 2
-	if tool_kind in ["fertilizer", "lime", "mulch", "irrigation", "drainage"]:
+	if tool_kind in ["fertilizer", "liquid_compost", "urea", "npk_chemical", "pesticide_bio", "rat_trap", "fungicide", "lime", "mulch", "irrigation", "drainage"]:
 		return 1
 	var extra: int = StorySystem.DROUGHT_WATER_COST if (tool_kind == "can" and Game.story.is_drought()) else 0
 	if extra > 0 and bool(Game.get_var("shared_water", false)):
@@ -1383,7 +1868,26 @@ func _use_tool_at(tile: Vector2i) -> void:
 		hud.toasts.push_toast(str(res["message"]), "icon_hoe")
 	elif kind == "fertilize":
 		Game.sfx.play("plant")
-		hud.toasts.push_toast(str(res["message"]), "icon_fertilizer")
+		var fit_id: String = str(res.get("item", "fertilizer"))
+		if fit_id != "fertilizer":
+			Game.journal.unlock(["organic_vs_inorganic"])
+		hud.toasts.push_toast(str(res["message"]), "icon_" + fit_id)
+	elif kind == "pest_control":
+		Game.sfx.play("pet")
+		Game.journal.unlock(["pest_disease_control", "threat_wereng_tungro"])
+		hud.toasts.push_toast(str(res["message"]), "icon_pesticide_bio")
+	elif kind == "rat_trap":
+		Game.sfx.play("till")
+		Game.journal.unlock(["threat_tikus_blas"])
+		hud.toasts.push_toast(str(res["message"]), "icon_rat_trap")
+	elif kind == "disease_control":
+		Game.sfx.play("pet")
+		Game.journal.unlock(["pest_disease_control", "threat_tikus_blas"])
+		hud.toasts.push_toast(str(res["message"]), "icon_fungicide")
+	elif kind == "eradicate":
+		Game.sfx.play("till")
+		Game.journal.unlock(["threat_wereng_tungro"])
+		hud.toasts.push_toast(str(res["message"]), "icon_hoe")
 	elif kind == "lime":
 		Game.sfx.play("plant")
 		hud.toasts.push_toast(str(res["message"]), "icon_lime")
@@ -1429,6 +1933,14 @@ func _use_tool_at(tile: Vector2i) -> void:
 		pcol = Color(0.65, 0.95, 0.55)
 	elif kind == "transplant":
 		pcol = Color(0.46, 0.88, 0.42)
+	elif kind == "pest_control":
+		pcol = Color(0.92, 0.72, 0.28)
+	elif kind == "rat_trap":
+		pcol = Color(0.68, 0.46, 0.24)
+	elif kind == "eradicate":
+		pcol = Color(0.96, 0.80, 0.22)
+	elif kind == "disease_control":
+		pcol = Color(0.40, 0.84, 0.82)
 	world_view.burst(wp.x, wp.y, pcol, 10, 26.0, 0.55, 18.0 if kind != "water" else 6.0)
 	if cost > 0:
 		Game.set_var("energy", maxi(0, cur_energy - cost))
@@ -1484,6 +1996,9 @@ func _finish_harvest(tiles: Array, crop: String, res: Dictionary, instant: bool)
 			eff_stars = maxi(1, eff_stars - 1)
 		if bool(hr.get("stressed", false)):
 			eff_stars = maxi(1, eff_stars - 1)
+		var env_sm: int = int(hr.get("env_star_mod", 0))
+		if env_sm != 0:
+			eff_stars = clampi(eff_stars + env_sm, 1, 3)
 		max_eff_stars = maxi(max_eff_stars, eff_stars)
 		Game.inv.add(it_nm, qty, eff_stars)
 		got += qty
@@ -1492,12 +2007,15 @@ func _finish_harvest(tiles: Array, crop: String, res: Dictionary, instant: bool)
 		_floaters.append([wp.x, wp.y - 18.0, "+%d" % qty, "icon_" + it_nm, 0.0, UITheme.GOLD])
 	if got == 0:
 		return
+	Game.journal.unlock(["growth_phases"])
 	if saw_intercrop:
 		Game.journal.unlock(["intercrop_first"])
 	_quest("harvest", got, {"crop": crop, "stars": max_eff_stars})
 	if bonus:
 		Game.inv.add(str(cdef["produce"]), 1, max_eff_stars)
 		got += 1
+	if Game.market != null:
+		Game.market.record_player_harvest(crop, got, max_eff_stars)
 	var label_name: String = Game.items.item_name(str(cdef["produce"]))
 	if instant:
 		Game.sfx.play("harvest")
@@ -1554,6 +2072,62 @@ func _interact(it: Dictionary) -> void:
 		(it["npc"] as NPCEntity).face_toward(player.world_position().x, player.world_position().y)
 	_sync_vn_vars()
 	var sc: String = str(it["script"])
+	if sc == "@tengkulak" and it["npc"] != null:
+		_start_broker_dialog((it["npc"] as NPCEntity).broker_id)
+		return
+	if sc == "@city_board":
+		market_overlay.open(MarketOverlay.TAB_NEWS)
+		return
+	if sc == "@city_well":
+		var bw: int = Game.water_supply()
+		var aw: int = Game.add_water(50)
+		if aw > bw:
+			Game.sfx.play("water")
+			hud.toasts.push_toast("Stok air diisi dari sumur Kota Lembah (+%d -> %d/100)" % [aw - bw, aw], "icon_can")
+		else:
+			hud.toasts.push_toast("Stok air sudah penuh (100/100).", "icon_can")
+		return
+	if sc == "@city_sign":
+		var sign_txt: String = "label start\n: PASAR BESAR · PUSAT KOTA (KOTA LEMBAH)\n: Barat Laut: Lapak Sayur, Buah, Bibit Unggul & Rempah.\n: Timur Laut: Lapak Pupuk & Obat, Sarana Lahan, Pos Tengkulak & Ekspor.\n: Selatan: Gudang Pasar, gerobak logistik & permukiman kota.\nend"
+		vn_overlay.start_inline(sign_txt, "city_sign", "start", "Papan Kota")
+		return
+	if sc.begins_with("@city_merchant:") and it["npc"] != null:
+		var mne: NPCEntity = it["npc"]
+		var mk: String = sc.substr(15)
+		var m_tr: Dictionary = Game.market.predict_trend("turnip", "regional")
+		var cm_txt: String = ""
+		match mk:
+			"seed_shop":
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Koleksi bibit unggul Kota Lembah lengkap di sini — Lokal, Reguler, Unggul, sampai Premium!\nmenu\n* Buka Katalog & Toko Bibit -> go\n* Lihat Bursa Pasar -> mkt\n* Nanti dulu -> bye\nlabel go\nemit open_seed_shop\nhide %s\nend\nlabel mkt\nemit open_market_tab 0\nhide %s\nend\nlabel bye\nhide %s\nend" % [mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id]
+			"care_shop":
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Butuh kompos cair, urea, NPK, pestisida hayati, atau fungisida? Semua siap angkut di lapakku!\nmenu\n* Buka Toko Pupuk & Obat -> go\n* Nanti dulu -> bye\nlabel go\nemit open_care_shop\nhide %s\nend\nlabel bye\nhide %s\nend" % [mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id]
+			"land_shop":
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Pupuk dasar, kapur pertanian, mulsa, dan perlengkapan perawatan tanah tersedia lengkap di Pusat Kota!\nmenu\n* Buka Toko Sarana Lahan -> go\n* Nanti dulu -> bye\nlabel go\nemit open_land_shop\nhide %s\nend\nlabel bye\nhide %s\nend" % [mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id]
+			"market_1":
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Pasar Besar ramai! Pantau grafik harga & proyeksi permintaan Kota Lembah sebelum melepas panen.\nmenu\n* Buka Grafik & Analitik Pasar -> go\n* Buka Bursa & Transaksi -> m0\n* Nanti dulu -> bye\nlabel go\nemit open_market_tab 1\nhide %s\nend\nlabel m0\nemit open_market_tab 0\nhide %s\nend\nlabel bye\nhide %s\nend" % [mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id]
+			"market_2":
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Ini Pos Timbangan & Borongan! Tengkulak regional dan ekspor berkumpul di alun-alun ini setiap siang.\nmenu\n* Lihat Tengkulak & Tier Pertanian -> go\n* Buka Bursa & Transaksi -> m0\n* Nanti dulu -> bye\nlabel go\nemit open_market_tab 2\nhide %s\nend\nlabel m0\nemit open_market_tab 0\nhide %s\nend\nlabel bye\nhide %s\nend" % [mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id]
+			"market_export":
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Kapal niaga mencari komoditas bintang 2–3! Cek event ekspor & tarif ongkir di papan berita.\nmenu\n* Buka Bursa & Ekspor -> m0\n* Lihat Berita & Event Pasar -> m3\n* Nanti dulu -> bye\nlabel m0\nemit open_market_tab 0\nhide %s\nend\nlabel m3\nemit open_market_tab 3\nhide %s\nend\nlabel bye\nhide %s\nend" % [mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id]
+			_:
+				cm_txt = "label start\nshow %s at=center expr=happy\n%s: Selamat datang di Pasar Besar Pusat Kota! Tren Lobak regional hari ini %s.\nmenu\n* Buka Bursa & Transaksi -> open0\n* Lihat Grafik & Analitik -> open1\n* Lihat Tengkulak & Tier -> open2\n* Nanti dulu -> bye\nlabel open0\nemit open_market_tab 0\nhide %s\nend\nlabel open1\nemit open_market_tab 1\nhide %s\nend\nlabel open2\nemit open_market_tab 2\nhide %s\nend\nlabel bye\n%s: Selamat belanja di Kota Lembah!\nhide %s\nend" % [
+					mne.sprite_id, mne.sprite_id, str(m_tr["label"]), mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id, mne.sprite_id,
+				]
+		vn_overlay.start_inline(cm_txt, "merchant_" + mne.id, "start", mne.display_name)
+		return
+	if sc == "@market_chatter" and it["npc"] != null:
+		var cne: NPCEntity = it["npc"]
+		var evs_m: Array = Game.market.active_events()
+		var line_c: String = "Pasar Besar di Pusat Kota selalu ramai! Pedagang dari desa sampai pelabuhan berkumpul di sini."
+		if not evs_m.is_empty():
+			line_c = "Kudengar kabar di Kota Lembah soal %s. Pasti harga di lapak ikut bergerak!" % str(evs_m[0]["name"])
+		else:
+			var t_c: Dictionary = Game.market.farming_tier()
+			if int(t_c["level"]) >= 2:
+				line_c = "Wah, kamu kan %s! Tengkulak kota sekarang sering menanyakan hasil kebunmu." % str(t_c["name"])
+		var ch_txt: String = "label start\nshow %s at=center expr=happy\n%s: %s\nhide %s\nend" % [cne.sprite_id, cne.sprite_id, line_c, cne.sprite_id]
+		vn_overlay.start_inline(ch_txt, "chatter_" + cne.id, "start", cne.display_name)
+		return
 	if sc == "@nursery":
 		var ce_n: Dictionary = hotbar[selected_slot]
 		var nc_crop: String = str(ce_n.get("crop", "")) if (str(ce_n.get("kind", "")) in ["seed", "seedling"]) else ""
@@ -1666,6 +2240,7 @@ func _end_day() -> void:
 	var tr_withered: int = int(rep.get("transplant_withered", 0))
 	var oc_withered: int = int(rep.get("overcrowded_withered", 0))
 	var depth_fail: int = int(rep.get("depth_failed", 0))
+	var unhealthy_cnt: int = int(rep.get("unhealthy", 0))
 	var n_ready: int = int(n_rep.get("ready_new", 0))
 	var n_fail: int = int(n_rep.get("failed_new", 0))
 	Game.clock.next_day()
@@ -1688,13 +2263,15 @@ func _end_day() -> void:
 		Game.add_water(10)
 	else:
 		Game.add_water(25)
+	var m_rep: Dictionary = Game.market.end_day(day_seed, Game.clock.day, Game.clock.season(), eff_weather, Game.story.is_drought()) if Game.market != null else {}
+	_sync_visiting_brokers()
 	for n in npcs:
 		n.snap(Game.clock.minutes)
 	for it in interactables:
 		if it["npc"] != null:
 			var ne: NPCEntity = it["npc"]
-			it["gx"] = ne.gx
-			it["gy"] = ne.gy
+			it["gx"] = ne.gx + ne.interact_offset.x
+			it["gy"] = ne.gy + ne.interact_offset.y
 	_update_story(true)
 	save_game(true)
 	var parts: Array[String] = []
@@ -1710,8 +2287,9 @@ func _end_day() -> void:
 		parts.append("%d petak teririgasi." % irr_cnt)
 	if failed_germ > 0:
 		parts.append(("%d gagal kecambah (%d salah dalam)." % [failed_germ, depth_fail]) if depth_fail > 0 else ("%d gagal kecambah." % failed_germ))
-	if outbreaks > 0:
-		parts.append("%d hama/penyakit!" % outbreaks)
+	if outbreaks > 0 or int(rep.get("spreads", 0)) > 0:
+		var sp_cnt: int = int(rep.get("spreads", 0))
+		parts.append(("%d wabah (%d menyebar)!" % [outbreaks, sp_cnt]) if sp_cnt > 0 else ("%d hama/penyakit!" % outbreaks))
 	if weeds_new > 0:
 		parts.append("%d gulma tumbuh." % weeds_new)
 	if wlog_cnt > 0:
@@ -1723,6 +2301,10 @@ func _end_day() -> void:
 			parts.append("%d LAYU!" % withered_cnt)
 	if water_def > 0:
 		parts.append("%d kurang air." % water_def)
+	if unhealthy_cnt > 0:
+		parts.append("%d kurang sehat!" % unhealthy_cnt)
+	if not str(m_rep.get("headline", "")).is_empty():
+		parts.append(str(m_rep["headline"]))
 	_sleep_state["report"] = " ".join(parts)
 
 

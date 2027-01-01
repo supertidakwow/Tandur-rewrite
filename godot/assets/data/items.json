@@ -283,5 +283,47 @@
     "crop": "tomato",
     "variety": "premium",
     "desc": "Bibit siap pindah varietas Premium (Grade S) dari persemaian. Ideal untuk tomat: mulai di Tahap 1 & siram pada malam pertama."
+  },
+  "liquid_compost": {
+    "name": "Pupuk Organik Cair",
+    "kind": "supply",
+    "buy": 18,
+    "icon": "icon_liquid_compost",
+    "desc": "Pupuk organik cair (+15 N, +20 P/K, +20 kesehatan tanaman). Aman bagi pH & kurangi beban kimia."
+  },
+  "urea": {
+    "name": "Pupuk Urea (Anorganik)",
+    "kind": "supply",
+    "buy": 20,
+    "icon": "icon_urea",
+    "desc": "Pupuk anorganik Nitrogen tinggi (+55 N, +5 P/K). Percepat fase vegetatif, namun turunkan pH -0.25."
+  },
+  "npk_chemical": {
+    "name": "Pupuk NPK Mutiara",
+    "kind": "supply",
+    "buy": 26,
+    "icon": "icon_npk_chemical",
+    "desc": "Pupuk anorganik lengkap (+35 N, +45 P/K). Dongkrak fase generatif & hasil, namun turunkan pH -0.20."
+  },
+  "pesticide_bio": {
+    "name": "Pestisida Nabati",
+    "kind": "supply",
+    "buy": 16,
+    "icon": "icon_pesticide_bio",
+    "desc": "Membasmi hama Wereng (serangga pengisap & vektor Tungro), pulihkan +18 sehat, perisai anti-hama 3 hari. Tidak mempan untuk Tikus/jamur/virus."
+  },
+  "rat_trap": {
+    "name": "Perangkap Tikus",
+    "kind": "supply",
+    "buy": 16,
+    "icon": "icon_rat_trap",
+    "desc": "Mengusir hama Tikus dan melindungi petak ini serta 4 tetangga (+) selama 5 hari. Tidak mempan untuk serangga atau penyakit."
+  },
+  "fungicide": {
+    "name": "Fungisida Tembaga",
+    "kind": "supply",
+    "buy": 18,
+    "icon": "icon_fungicide",
+    "desc": "Mengobati penyakit jamur Blas, pulihkan +18 sehat, perisai anti-penyakit 3 hari. Tidak mempan untuk virus Tungro atau hama."
   }
 }

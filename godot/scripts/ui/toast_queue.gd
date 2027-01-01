@@ -3,7 +3,7 @@ extends VBoxContainer
 ## Antrean maksimal 4 notifikasi kayu di kiri-bawah dengan deduplikasi pesan beruntun.
 
 const TTL: float = 3.4
-const MAX_VISIBLE: int = 4
+const MAX_VISIBLE: int = 3
 
 var _entries: Array[Dictionary] = []   # {node, age, text}
 

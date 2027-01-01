@@ -7,8 +7,9 @@ signal slot_selected(index: int)
 signal quick_action_requested(action_name: String)
 
 const HINT_SECONDS: float = 30.0
-const SLOT_SIZE: float = 60.0
-const SUPPLY_KINDS: Array[String] = ["fertilizer", "lime", "mulch"]
+const SLOT_SIZE: float = 48.0
+const QUICK_SLOT_SIZE: float = 48.0
+const SUPPLY_KINDS: Array[String] = ["fertilizer", "liquid_compost", "urea", "npk_chemical", "pesticide_bio", "fungicide", "lime", "mulch"]
 
 var weather_label: String = "Cerah"
 var toasts: ToastQueue
@@ -36,6 +37,7 @@ var _slot_panels: Array[PanelContainer] = []
 var _slot_icons: Array[TextureRect] = []
 var _slot_counts: Array[Label] = []
 var _slot_badges: Array[Label] = []
+var _bottom_dock: HBoxContainer
 var _hotbar_panel: PanelContainer
 var _quick_panel: PanelContainer
 var _quick_buttons: Array[Dictionary] = []
@@ -44,6 +46,7 @@ var _tool_tag_lbl: Label
 var _tech_bar: PanelContainer
 var _tech_bar_lbl: Label
 var _tag_timer: float = 99.0
+var _hint_panel: PanelContainer
 var _hint_box: VBoxContainer
 var _tooltip_panel: PanelContainer
 var _tooltip_title: Label
@@ -220,32 +223,32 @@ func _build() -> void:
 	_energy_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_bg.add_child(_energy_fill)
 
-	# 4. Hotbar (bawah-tengah)
-	_hotbar_panel = UITheme.make_panel(Game.sprites, "wood", 14)
-	_hotbar_panel.anchor_left = 0.5
-	_hotbar_panel.anchor_right = 0.5
-	_hotbar_panel.anchor_top = 1.0
-	_hotbar_panel.anchor_bottom = 1.0
-	_hotbar_panel.offset_top = -108
-	_hotbar_panel.offset_bottom = -14
-	_hotbar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(_hotbar_panel)
+	# 4. Dock bawah-tengah tunggal: Hotbar + Quick Menu Bar sejajar simetris
+	_bottom_dock = HBoxContainer.new()
+	_bottom_dock.add_theme_constant_override("separation", 10)
+	_bottom_dock.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bottom_dock.anchor_left = 0.5
+	_bottom_dock.anchor_right = 0.5
+	_bottom_dock.anchor_top = 1.0
+	_bottom_dock.anchor_bottom = 1.0
+	_bottom_dock.offset_top = -84
+	_bottom_dock.offset_bottom = -14
+	_bottom_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_bottom_dock)
 
-	# 4b. Quick Menu Bar (Tas, Bibit, Lahan, Teknik) di kanan hotbar
-	_quick_panel = UITheme.make_panel(Game.sprites, "wood", 14)
-	_quick_panel.anchor_left = 0.5
-	_quick_panel.anchor_right = 0.5
-	_quick_panel.anchor_top = 1.0
-	_quick_panel.anchor_bottom = 1.0
-	_quick_panel.offset_left = 226
-	_quick_panel.offset_right = 515
-	_quick_panel.offset_top = -108
-	_quick_panel.offset_bottom = -14
+	_hotbar_panel = UITheme.make_panel(Game.sprites, "wood", 10)
+	_hotbar_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hotbar_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bottom_dock.add_child(_hotbar_panel)
+
+	# 4b. Quick Menu Bar (Tas, Bibit, Lahan, Teknik, Rawat, Peta) di kanan hotbar
+	_quick_panel = UITheme.make_panel(Game.sprites, "wood", 10)
+	_quick_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_quick_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(_quick_panel)
+	_bottom_dock.add_child(_quick_panel)
 
 	var qhb := HBoxContainer.new()
-	qhb.add_theme_constant_override("separation", 5)
+	qhb.add_theme_constant_override("separation", 4)
 	_quick_panel.add_child(qhb)
 	_quick_buttons.clear()
 	var quick_defs := [
@@ -253,37 +256,59 @@ func _build() -> void:
 			"action": "inventory",
 			"icon": "icon_bag",
 			"key": "G",
-			"title": "Tas & Atur Hotbar (G / I / Tab)",
-			"desc": "Buka tas untuk melihat stok item dan mengatur slot hotbar 3–7.",
+			"title": "Tas & Hotbar (G)",
+			"desc": "Lihat stok item dan atur slot hotbar 3–7.",
 		},
 		{
 			"action": "seed_catalog",
 			"icon": "icon_seed_catalog",
 			"key": "B",
-			"title": "Katalog Bibit & Stok (B)",
-			"desc": "Beli varietas bibit dan kelola penyimpanan stok bibit.",
+			"title": "Katalog Bibit (B)",
+			"desc": "Beli varietas bibit dan kelola penyimpanan stok.",
 		},
 		{
 			"action": "land_panel",
 			"icon": "icon_land",
 			"key": "L",
-			"title": "Manajemen Lahan (L)",
-			"desc": "Pantau petak sawah 10×6, NPK, pH, air, dan beli sarana lahan.",
+			"title": "Kelola Lahan (L)",
+			"desc": "Pantau petak kebun, NPK, pH, air, dan sarana tanah.",
 		},
 		{
 			"action": "planting_panel",
 			"icon": "icon_planting",
 			"key": "T",
-			"title": "Teknik Penanaman (T)",
-			"desc": "Kelola persemaian, atur jarak/kedalaman/benih, pola, tumpang sari & rotasi.",
+			"title": "Teknik Tanam (T)",
+			"desc": "Atur persemaian, jarak, kedalaman, pola, dan rotasi.",
+		},
+		{
+			"action": "crop_care_panel",
+			"icon": "icon_crop_care",
+			"key": "K",
+			"title": "Perawatan Tanaman (K)",
+			"desc": "Pantau fase tumbuh, kesehatan, produktivitas, pupuk, dan obat.",
+		},
+		{
+			"action": "world_map",
+			"icon": "icon_map",
+			"key": "M",
+			"title": "Peta & Arah (M)",
+			"desc": "Buka peta wilayah terjelajahi dan pasang penunjuk arah.",
+		},
+		{
+			"action": "market_panel",
+			"icon": "icon_market",
+			"key": "P",
+			"title": "Bursa & Pasar (P)",
+			"desc": "Pantau harga dinamis, supply-demand, analitik, kontrak, dan event pasar.",
 		},
 	]
 	for qd in quick_defs:
 		var qp := PanelContainer.new()
-		qp.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+		qp.custom_minimum_size = Vector2(QUICK_SLOT_SIZE, QUICK_SLOT_SIZE)
+		qp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		qp.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		qp.focus_mode = Control.FOCUS_NONE
-		qp.add_theme_stylebox_override("panel", UITheme.make_stylebox("ui_slot", Game.sprites, 6))
+		qp.add_theme_stylebox_override("panel", UITheme.make_stylebox("ui_slot", Game.sprites, 5))
 		var cap_act: String = str(qd["action"])
 		qp.gui_input.connect(func(ev: InputEvent) -> void:
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
@@ -298,12 +323,12 @@ func _build() -> void:
 		qic.texture = Game.sprites.get_tex(str(qd["icon"]))
 		qic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		qic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		qic.size = Vector2(40, 40)
-		qic.position = Vector2(4, 5)
+		qic.size = Vector2(30, 30)
+		qic.position = Vector2(4, 4)
 		qic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		qholder.add_child(qic)
 		var qkey: Label = UITheme.make_label(str(qd["key"]), UITheme.SMALL, UITheme.GOLD, true)
-		qkey.position = Vector2(1, -3)
+		qkey.position = Vector2(1, -4)
 		qkey.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		qholder.add_child(qkey)
 		_quick_buttons.append({
@@ -353,20 +378,35 @@ func _build() -> void:
 	_tool_tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tool_tag.add_child(_tool_tag_lbl)
 
-	# 5. Pengingat kontrol (kiri-bawah) & ToastQueue di atasnya
+	# 5. Pengingat kontrol (kiri-bawah dalam pill gelap halus agar mudah dibaca) & ToastQueue di atasnya
+	_hint_panel = PanelContainer.new()
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color(0.10, 0.06, 0.04, 0.62)
+	hsb.border_color = Color(0.45, 0.32, 0.20, 0.45)
+	hsb.set_border_width_all(1)
+	hsb.set_corner_radius_all(6)
+	hsb.content_margin_left = 10
+	hsb.content_margin_right = 10
+	hsb.content_margin_top = 6
+	hsb.content_margin_bottom = 6
+	_hint_panel.add_theme_stylebox_override("panel", hsb)
+	_hint_panel.anchor_top = 1.0
+	_hint_panel.anchor_bottom = 1.0
+	_hint_panel.offset_left = 18
+	_hint_panel.offset_right = 340
+	_hint_panel.offset_top = -196
+	_hint_panel.offset_bottom = -114
+	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hint_panel)
+
 	_hint_box = VBoxContainer.new()
-	_hint_box.anchor_top = 1.0
-	_hint_box.anchor_bottom = 1.0
-	_hint_box.offset_left = 20
-	_hint_box.offset_right = 344
-	_hint_box.offset_top = -104
-	_hint_box.offset_bottom = -16
+	_hint_box.add_theme_constant_override("separation", 2)
 	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_hint_box)
+	_hint_panel.add_child(_hint_box)
 	for line in [
-		"Klik / WASD jalan  Shift lari",
-		"1-7 alat  G tas  B bibit  L lahan",
-		"T teknik  V variasi  Q misi  C cat",
+		"Klik / WASD: jalan  ·  Shift: lari",
+		"1–7: alat  ·  E: interaksi",
+		"G:Tas · B:Bibit · L:Lahan · T:Teknik · K:Rawat · M:Peta · P:Pasar",
 	]:
 		_hint_box.add_child(UITheme.make_label(line, UITheme.SMALL, UITheme.CREAM, true))
 
@@ -374,9 +414,9 @@ func _build() -> void:
 	toasts.anchor_top = 1.0
 	toasts.anchor_bottom = 1.0
 	toasts.offset_left = 18
-	toasts.offset_right = 680
-	toasts.offset_top = -420
-	toasts.offset_bottom = -126
+	toasts.offset_right = 540
+	toasts.offset_top = -470
+	toasts.offset_bottom = -208
 	_root.add_child(toasts)
 
 	# 6. Tooltip perkamen
@@ -418,6 +458,64 @@ func _build() -> void:
 	_plot_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pvb.add_child(_plot_body)
 
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
+
+
+func _relayout() -> void:
+	if _bottom_dock == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if vp.x < 100.0 or vp.y < 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var hb_n: int = maxi(1, hotbar_entries.size())
+	var hb_w: float = hb_n * SLOT_SIZE + maxi(0, hb_n - 1) * 4.0 + 20.0
+	var qb_n: int = maxi(1, _quick_buttons.size())
+	var qb_w: float = qb_n * QUICK_SLOT_SIZE + maxi(0, qb_n - 1) * 4.0 + 20.0
+	var dock_w: float = hb_w + qb_w + 8.0
+	_bottom_dock.offset_left = -dock_w * 0.5
+	_bottom_dock.offset_right = dock_w * 0.5
+	_bottom_dock.offset_top = -82.0
+	_bottom_dock.offset_bottom = -14.0
+
+	var tech_w: float = 0.0
+	if _tech_bar != null:
+		tech_w = minf(500.0, maxf(280.0, vp.x - 160.0))
+		_tech_bar.offset_left = -tech_w * 0.5
+		_tech_bar.offset_right = tech_w * 0.5
+		_tech_bar.offset_top = -130.0
+		_tech_bar.offset_bottom = -92.0
+
+	if _tool_tag != null:
+		_tool_tag.offset_left = -124.0
+		_tool_tag.offset_right = 124.0
+		_tool_tag.offset_top = -176.0
+		_tool_tag.offset_bottom = -136.0
+
+	var left_clear: float = (vp.x - dock_w) * 0.5 - 28.0
+	var hint_w: float = minf(482.0, maxf(240.0, vp.x * 0.52))
+	var tech_left: float = (vp.x - tech_w) * 0.5
+	if _hint_panel != null:
+		_hint_panel.offset_left = 18.0
+		_hint_panel.offset_right = 18.0 + hint_w
+		if left_clear >= hint_w + 12.0:
+			_hint_panel.offset_bottom = -16.0
+			_hint_panel.offset_top = -98.0
+		elif (18.0 + hint_w) > (tech_left - 8.0):
+			_hint_panel.offset_bottom = -140.0
+			_hint_panel.offset_top = -222.0
+		else:
+			_hint_panel.offset_bottom = -98.0
+			_hint_panel.offset_top = -180.0
+
+	if toasts != null and _hint_panel != null:
+		var toast_w: float = minf(520.0, maxf(280.0, vp.x * 0.48))
+		toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		toasts.offset_left = 18.0
+		toasts.offset_right = 18.0 + toast_w
+		toasts.offset_bottom = _hint_panel.offset_top - 10.0
+		toasts.offset_top = toasts.offset_bottom - 200.0
+
 
 func setup_hotbar(entries: Array[Dictionary]) -> void:
 	hotbar_entries = entries
@@ -429,12 +527,13 @@ func setup_hotbar(entries: Array[Dictionary]) -> void:
 	_slot_badges.clear()
 
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 5)
+	hb.add_theme_constant_override("separation", 4)
 	_hotbar_panel.add_child(hb)
 	for i in range(entries.size()):
 		var e: Dictionary = entries[i]
 		var sp := PanelContainer.new()
 		sp.custom_minimum_size = Vector2(SLOT_SIZE, SLOT_SIZE)
+		sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sp.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var idx: int = i
 		var is_empty_slot: bool = str(e.get("kind", "")) == "empty"
@@ -450,7 +549,7 @@ func setup_hotbar(entries: Array[Dictionary]) -> void:
 					sp.accept_event()
 					quick_action_requested.emit("inventory")
 		)
-		sp.add_theme_stylebox_override("panel", UITheme.make_stylebox("ui_slot_sel" if i == selected_slot else "ui_slot", Game.sprites, 6))
+		sp.add_theme_stylebox_override("panel", UITheme.make_stylebox("ui_slot_sel" if i == selected_slot else "ui_slot", Game.sprites, 5))
 		hb.add_child(sp)
 		_slot_panels.append(sp)
 
@@ -463,25 +562,25 @@ func setup_hotbar(entries: Array[Dictionary]) -> void:
 		ic.texture = null if ic_name.is_empty() else Game.sprites.get_tex(ic_name)
 		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.size = Vector2(42, 42)
-		ic.position = Vector2(3, 3)
+		ic.size = Vector2(30, 30)
+		ic.position = Vector2(4, 4)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(ic)
 		_slot_icons.append(ic)
 
 		if is_empty_slot:
 			var plus_lbl: Label = UITheme.make_label("+", UITheme.UI, Color(0.82, 0.76, 0.64, 0.65), true)
-			plus_lbl.position = Vector2(16, 10)
+			plus_lbl.position = Vector2(14, 7)
 			plus_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			holder.add_child(plus_lbl)
 
 		var num_lbl: Label = UITheme.make_label(str(i + 1), UITheme.SMALL, UITheme.GOLD if i == selected_slot else UITheme.DIM, true)
-		num_lbl.position = Vector2(1, -3)
+		num_lbl.position = Vector2(1, -4)
 		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(num_lbl)
 
 		var cnt_lbl: Label = UITheme.make_label("", UITheme.SMALL, UITheme.CREAM, true)
-		cnt_lbl.position = Vector2(18, 30)
+		cnt_lbl.position = Vector2(11, 22)
 		cnt_lbl.size = Vector2(28, 18)
 		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -489,16 +588,14 @@ func setup_hotbar(entries: Array[Dictionary]) -> void:
 		_slot_counts.append(cnt_lbl)
 
 		var badge_lbl: Label = UITheme.make_label("", UITheme.SMALL, UITheme.GOLD, true)
-		badge_lbl.position = Vector2(24, -2)
+		badge_lbl.position = Vector2(17, -4)
 		badge_lbl.size = Vector2(22, 18)
 		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(badge_lbl)
 		_slot_badges.append(badge_lbl)
 
-	var total_w: float = entries.size() * SLOT_SIZE + maxi(0, entries.size() - 1) * 5.0 + 34.0
-	_hotbar_panel.offset_left = -total_w * 0.5 - 26.0
-	_hotbar_panel.offset_right = total_w * 0.5 - 26.0
+	_relayout()
 
 
 func set_selected(idx: int) -> void:
@@ -507,7 +604,7 @@ func set_selected(idx: int) -> void:
 	selected_slot = idx
 	_tag_timer = 0.0
 	for i in range(_slot_panels.size()):
-		_slot_panels[i].add_theme_stylebox_override("panel", UITheme.make_stylebox("ui_slot_sel" if i == idx else "ui_slot", Game.sprites, 6))
+		_slot_panels[i].add_theme_stylebox_override("panel", UITheme.make_stylebox("ui_slot_sel" if i == idx else "ui_slot", Game.sprites, 5))
 	if idx >= 0 and idx < hotbar_entries.size():
 		_tool_tag_lbl.text = hotbar_entries[idx]["label"]
 		_tool_tag.visible = true
@@ -651,8 +748,9 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 		_tool_tag.visible = false
 
 	var hint_a: float = clampf((HINT_SECONDS - _time) / 3.0, 0.0, 1.0) * clampf(_time, 0.0, 1.0) * (1.0 if active_input else 0.0)
-	_hint_box.modulate = Color(1, 1, 1, hint_a)
-	_hint_box.visible = hint_a > 0.01
+	if _hint_panel != null:
+		_hint_panel.modulate = Color(1, 1, 1, hint_a)
+		_hint_panel.visible = hint_a > 0.01
 
 	# Tooltip hover (hanya bila mouse benar-benar bergerak di jendela)
 	if not active_input or not _mouse_seen:
@@ -710,10 +808,11 @@ func refresh(dt: float, clock: GameClock, gold: int, energy: int, energy_max: in
 					]
 			elif ek in SUPPLY_KINDS:
 				var sid_t: String = ek
-				body += "\n\nDimiliki: %d\nBeli di panel Lahan (L) • Atur di Tas (G)." % inv.count(sid_t)
+				var where_s: String = "Rawat Tanaman (K)" if CropCare.is_care_item(sid_t) else "panel Lahan (L)"
+				body += "\n\nDimiliki: %d\nBeli di %s · Atur di Tas (G)." % [inv.count(sid_t), where_s]
 			elif ek == "empty":
 				tt_title_s = "Slot Kosong"
-				body = "Buka Tas (G) untuk memasang bibit atau sarana ke slot ini."
+				body = "Klik untuk membuka Tas dan memasang bibit atau sarana."
 			_show_tooltip(mp, tt_title_s, body)
 			shown = true
 			break

@@ -17,6 +17,7 @@ var selected_class: String = "all"
 var selected_crop: String = "turnip"
 
 var _root: Control
+var _panel: PanelContainer
 var _title_lbl: Label
 var _tab_cat_btn: Button
 var _tab_sto_btn: Button
@@ -54,20 +55,14 @@ func _build() -> void:
 	dim.color = Color(0.03, 0.02, 0.05, 0.58)
 	_root.add_child(dim)
 
-	var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 16)
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -580
-	panel.offset_right = 580
-	panel.offset_top = -330
-	panel.offset_bottom = 330
-	_root.add_child(panel)
+	_panel = UITheme.make_panel(Game.sprites, "paper", 16)
+	_root.add_child(_panel)
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
 
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
-	panel.add_child(outer)
+	_panel.add_child(outer)
 
 	# Header
 	var header := HBoxContainer.new()
@@ -214,9 +209,10 @@ func _build() -> void:
 	footer.add_theme_constant_override("separation", 10)
 	outer.add_child(footer)
 
-	_status_lbl = UITheme.make_label("B / Esc: tutup  |  V: ganti variasi cepat", UITheme.SMALL, UITheme.INK_DIM, false)
+	_status_lbl = UITheme.make_label("Tekan B atau Esc untuk menutup  ·  Tekan V untuk ganti varietas cepat", UITheme.SMALL, UITheme.INK_DIM, false)
 	_status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_child(_status_lbl)
 
 	var btn_close: Button = UITheme.make_button("Tutup", Game.sprites, UITheme.UI, Vector2(136, 36))
@@ -225,6 +221,10 @@ func _build() -> void:
 		close()
 	)
 	footer.add_child(btn_close)
+
+
+func _relayout() -> void:
+	UITheme.fit_centered_panel(_panel, get_viewport().get_visible_rect().size, 1140.0, 650.0)
 
 
 func open(is_shop: bool = false, initial_crop: String = "", start_tab: int = TAB_CATALOG) -> void:
@@ -237,6 +237,7 @@ func open(is_shop: bool = false, initial_crop: String = "", start_tab: int = TAB
 		selected_crop = initial_crop
 	elif not Game.seeds.commodities.has(selected_crop) and not Game.seeds.commodity_order.is_empty():
 		selected_crop = Game.seeds.commodity_order[0]
+	_relayout()
 	_rebuild()
 	is_open = true
 	visible = true

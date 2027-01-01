@@ -2,7 +2,7 @@ class_name UITheme
 extends RefCounted
 ## Tema visual tunggal: kayu hangat HUD, perkamen dialog, aksen emas, PixelifySans 4 ukuran baku (L-06).
 
-const SMALL: int = 16
+const SMALL: int = 17
 const UI: int = 24
 const BODY: int = 32
 const TITLE: int = 56
@@ -49,8 +49,8 @@ static func get_font() -> Font:
 		if FileAccess.file_exists(abs_p):
 			ff.load_dynamic_font(abs_p)
 	if ff != null:
-		ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
 		_font_cache = ff
 	return _font_cache
 
@@ -87,12 +87,13 @@ static func make_label(text_str: String, size: int = UI, color: Color = CREAM, o
 		lbl.add_theme_font_override("font", f)
 	lbl.add_theme_font_size_override("font_size", size)
 	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_constant_override("line_spacing", 3)
 	if outlined:
 		lbl.add_theme_color_override("font_outline_color", OUTLINE)
-		lbl.add_theme_constant_override("outline_size", 4 if size >= UI else 2)
-		lbl.add_theme_color_override("font_shadow_color", Color(OUTLINE.r, OUTLINE.g, OUTLINE.b, 0.8))
-		lbl.add_theme_constant_override("shadow_offset_x", 2)
-		lbl.add_theme_constant_override("shadow_offset_y", 2)
+		lbl.add_theme_constant_override("outline_size", 3 if size >= BODY else 2)
+		lbl.add_theme_color_override("font_shadow_color", Color(OUTLINE.r, OUTLINE.g, OUTLINE.b, 0.65))
+		lbl.add_theme_constant_override("shadow_offset_x", 1)
+		lbl.add_theme_constant_override("shadow_offset_y", 1)
 	return lbl
 
 
@@ -109,11 +110,28 @@ static func make_button(text_str: String, sprites: SpriteDB, size: int = UI, min
 	btn.add_theme_color_override("font_hover_color", GOLD)
 	btn.add_theme_color_override("font_focus_color", GOLD)
 	btn.add_theme_color_override("font_pressed_color", GOLD)
+	btn.add_theme_color_override("font_disabled_color", Color(0.82, 0.78, 0.72, 0.85))
 	btn.add_theme_color_override("font_outline_color", OUTLINE)
-	btn.add_theme_constant_override("outline_size", 4)
+	btn.add_theme_constant_override("outline_size", 2)
 	btn.add_theme_stylebox_override("normal", make_stylebox("ui_btn", sprites, 12))
 	btn.add_theme_stylebox_override("hover", make_stylebox("ui_btn_hover", sprites, 12))
 	btn.add_theme_stylebox_override("focus", make_stylebox("ui_btn_hover", sprites, 12))
 	btn.add_theme_stylebox_override("pressed", make_stylebox("ui_btn_down", sprites, 12))
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return btn
+
+
+static func fit_centered_panel(panel: Control, vp: Vector2, pref_w: float, pref_h: float, margin: float = 24.0) -> void:
+	if panel == null:
+		return
+	var eff_vp: Vector2 = vp if (vp.x >= 100.0 and vp.y >= 100.0) else Vector2(1280.0, 720.0)
+	var w: float = minf(pref_w, maxf(320.0, eff_vp.x - margin * 2.0))
+	var h: float = minf(pref_h, maxf(260.0, eff_vp.y - margin * 2.0))
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -w * 0.5
+	panel.offset_right = w * 0.5
+	panel.offset_top = -h * 0.5
+	panel.offset_bottom = h * 0.5

@@ -35,6 +35,7 @@ var _pause_t: float = 0.0
 var _skip_t: float = 0.0
 var _anim_t: float = 0.0
 var _bg_name: String = ""
+var _speaker_override: String = ""
 
 
 func _ready() -> void:
@@ -142,7 +143,7 @@ func _build_ui() -> void:
 	_name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nhb.add_child(_name_lbl)
 
-	_hint_lbl = UITheme.make_label("Spasi / E / klik: lanjut     Ctrl: percepat", UITheme.SMALL, UITheme.CREAM, true)
+	_hint_lbl = UITheme.make_label("Klik atau Spasi untuk lanjut  ·  Tahan Ctrl untuk percepat", UITheme.SMALL, UITheme.CREAM, true)
 	_hint_lbl.anchor_left = 0.5
 	_hint_lbl.anchor_right = 0.5
 	_hint_lbl.anchor_top = 1.0
@@ -172,12 +173,78 @@ func _build_ui() -> void:
 	_next_icon.visible = false
 	_root.add_child(_next_icon)
 
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
+
+
+func _relayout() -> void:
+	if _box == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if vp.x < 100.0 or vp.y < 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var box_w: float = minf(1120.0, maxf(360.0, vp.x - 48.0))
+	_box.offset_left = -box_w * 0.5
+	_box.offset_right = box_w * 0.5
+	_box.offset_top = -196.0
+	_box.offset_bottom = -22.0
+
+	if _name_panel != null:
+		var est_w: float = maxf(180.0, _name_lbl.text.length() * 14.0 + 70.0) if _name_lbl != null else 220.0
+		_name_panel.offset_left = -box_w * 0.5 + 24.0
+		_name_panel.offset_right = _name_panel.offset_left + minf(est_w, box_w * 0.6)
+		_name_panel.offset_top = -232.0
+		_name_panel.offset_bottom = -178.0
+
+	if _next_icon != null:
+		_next_icon.offset_left = box_w * 0.5 - 52.0
+		_next_icon.offset_right = box_w * 0.5 - 20.0
+
+	if _hint_lbl != null:
+		_hint_lbl.offset_right = box_w * 0.5 - 12.0
+		_hint_lbl.offset_left = _hint_lbl.offset_right - minf(520.0, box_w * 0.65)
+		_hint_lbl.offset_top = -226.0
+		_hint_lbl.offset_bottom = -200.0
+
+	if _choice_scroll != null:
+		var single_center: bool = (rt != null and rt.mode == "choice" and rt.actors.size() == 1 and str(rt.actors.values()[0]["slot"]) == "center")
+		var max_ch_h: float = minf(420.0, vp.y * 0.52)
+		_choice_scroll.anchor_top = 0.0
+		_choice_scroll.anchor_bottom = 1.0
+		_choice_scroll.offset_bottom = -236.0
+		_choice_scroll.offset_top = maxf(32.0, vp.y - 236.0 - max_ch_h)
+		if single_center and vp.x >= 900.0:
+			_choice_scroll.anchor_left = 0.36
+			_choice_scroll.anchor_right = 0.94
+			_choice_scroll.offset_left = 0.0
+			_choice_scroll.offset_right = 0.0
+		else:
+			var ch_w: float = minf(720.0, maxf(320.0, vp.x - 64.0))
+			_choice_scroll.anchor_left = 0.5
+			_choice_scroll.anchor_right = 0.5
+			_choice_scroll.offset_left = -ch_w * 0.5
+			_choice_scroll.offset_right = ch_w * 0.5
+
 
 func start_script(script_name: String, label: String = "start") -> void:
 	var sc: VNScript = Game.vn_lib.load_script(script_name)
 	if not sc.ok:
 		push_error(sc.error)
 		return
+	_speaker_override = ""
+	_begin_parsed(sc, script_name, label)
+
+
+func start_inline(script_text: String, tag: String = "inline", label: String = "start", speaker_override: String = "") -> void:
+	var sc: VNScript = VNScript.parse_text(script_text, tag)
+	if not sc.ok:
+		push_error(sc.error)
+		return
+	_speaker_override = speaker_override
+	_begin_parsed(sc, tag, label)
+
+
+func _begin_parsed(sc: VNScript, script_name: String, label: String) -> void:
 	_script_name = script_name
 	_shown_chars = 0.0
 	_last_line_id = -1
@@ -199,6 +266,7 @@ func start_script(script_name: String, label: String = "start") -> void:
 	rt.start(label)
 	active = true
 	visible = true
+	_relayout()
 	_sync_display(0.016)
 
 
@@ -246,6 +314,7 @@ func _close() -> void:
 	active = false
 	visible = false
 	rt = null
+	_speaker_override = ""
 	_clear_choices()
 	finished.emit(_script_name)
 
@@ -262,8 +331,7 @@ func handle_click() -> bool:
 		_sync_display(0.016)
 		return true
 	if rt.mode == "wait":
-		rt.wait_left = 0.0
-		rt.update(0.016)
+		rt.skip_wait()
 		_sync_display(0.016)
 		return true
 	return false
@@ -361,7 +429,7 @@ func _sync_display(dt: float) -> void:
 		_name_panel.visible = false
 	else:
 		var cdef: Dictionary = Game.vn_lib.get_char(rt.speaker)
-		_name_lbl.text = str(cdef.get("name", rt.speaker))
+		_name_lbl.text = _speaker_override if not _speaker_override.is_empty() else str(cdef.get("name", rt.speaker))
 		_name_dot.color = cdef.get("color", UITheme.GOLD)
 		_name_panel.visible = true
 		var est_w: float = maxf(180.0, _name_lbl.text.length() * 14.0 + 70.0)
@@ -381,10 +449,10 @@ func _sync_display(dt: float) -> void:
 		_clear_choices()
 
 	if rt.mode == "say":
-		_hint_lbl.text = "Spasi / E / klik: lanjut     Ctrl: percepat"
+		_hint_lbl.text = "Klik atau Spasi untuk lanjut  ·  Tahan Ctrl untuk percepat"
 		_hint_lbl.visible = true
 	elif rt.mode == "choice":
-		_hint_lbl.text = "W / S + Enter, atau klik"
+		_hint_lbl.text = "W / S + Enter atau klik untuk memilih"
 		_hint_lbl.visible = true
 	else:
 		_hint_lbl.visible = false
@@ -396,16 +464,7 @@ func _sync_display(dt: float) -> void:
 
 	# Geser posisi choice scroll ke kanan bila ada 1 karakter di tengah agar wajahnya tidak tertutup
 	var single_center: bool = (rt.mode == "choice" and rt.actors.size() == 1 and str(rt.actors.values()[0]["slot"]) == "center")
-	if single_center:
-		_choice_scroll.anchor_left = 0.36
-		_choice_scroll.anchor_right = 0.94
-		_choice_scroll.offset_left = 0
-		_choice_scroll.offset_right = 0
-	else:
-		_choice_scroll.anchor_left = 0.5
-		_choice_scroll.anchor_right = 0.5
-		_choice_scroll.offset_left = -360
-		_choice_scroll.offset_right = 360
+	_relayout()
 
 	# Update panggung potret
 	for cid in rt.actors.keys():

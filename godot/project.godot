@@ -12,7 +12,7 @@ config_version=5
 
 config/name="TANDUR - Where the Seasons Begin"
 run/main_scene="res://scenes/title.tscn"
-config/features=PackedStringArray("4.6", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [autoload]
 

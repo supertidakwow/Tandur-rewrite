@@ -196,6 +196,63 @@ func _ensure_land_fields(p: Dictionary, x: int, y: int) -> void:
 		if not lc.is_empty():
 			init_hist.append(lc)
 		p["crop_history"] = init_hist
+	if not p.has("health"):
+		p["health"] = 100
+	if not p.has("age_days"):
+		p["age_days"] = 0
+	if not p.has("day_growth_pct"):
+		p["day_growth_pct"] = 0.0
+	if not p.has("env_score_sum"):
+		p["env_score_sum"] = 0.0
+	if not p.has("env_score_days"):
+		p["env_score_days"] = 0
+	if not p.has("pest_shield_days"):
+		p["pest_shield_days"] = 0
+	if not p.has("disease_shield_days"):
+		p["disease_shield_days"] = 0
+	if not p.has("chem_load"):
+		p["chem_load"] = 0
+	if not p.has("organic_boost_days"):
+		p["organic_boost_days"] = 0
+	if not p.has("last_fert_kind"):
+		p["last_fert_kind"] = ""
+	if not p.has("threat_id"):
+		p["threat_id"] = ""
+	if not p.has("threat_days"):
+		p["threat_days"] = 0
+	if not p.has("threat_diagnosed"):
+		p["threat_diagnosed"] = false
+	if not p.has("rodent_damage"):
+		p["rodent_damage"] = 0
+	if not p.has("rodent_trap_days"):
+		p["rodent_trap_days"] = 0
+
+
+static func is_edge_plot(pos: Vector2i) -> bool:
+	return pos.x <= 14 or pos.x >= 23 or pos.y <= 24 or pos.y >= 29
+
+
+func is_rodent_protected(pos: Vector2i) -> bool:
+	if plots.has(pos) and int(plots[pos].get("rodent_trap_days", 0)) > 0:
+		return true
+	for d in ORTHO_DIRS:
+		var nb: Vector2i = pos + d
+		if plots.has(nb) and int(plots[nb].get("rodent_trap_days", 0)) > 0:
+			return true
+	return false
+
+
+func has_nearby_wereng(pos: Vector2i, radius: int = 2) -> bool:
+	for k in plots.keys():
+		var pk: Dictionary = plots[k]
+		if pk["crop"] == null:
+			continue
+		if str(pk.get("threat_id", "")) != "wereng":
+			continue
+		var dist: int = absi(k.x - pos.x) + absi(k.y - pos.y)
+		if dist <= radius:
+			return true
+	return false
 
 
 func is_irrigated_tile(pos: Vector2i) -> bool:
@@ -554,6 +611,21 @@ func till(x: int, y: int) -> Dictionary:
 			"transplant_shock": false,
 			"forked_root": false,
 			"crop_history": [],
+			"health": 100,
+			"age_days": 0,
+			"day_growth_pct": 0.0,
+			"env_score_sum": 0.0,
+			"env_score_days": 0,
+			"pest_shield_days": 0,
+			"disease_shield_days": 0,
+			"chem_load": 0,
+			"organic_boost_days": 0,
+			"last_fert_kind": "",
+			"threat_id": "",
+			"threat_days": 0,
+			"threat_diagnosed": false,
+			"rodent_damage": 0,
+			"rodent_trap_days": 0,
 		}
 		return {"kind": "till", "ok": true, "message": "Tanah dicangkul (Tahap 1). Cangkul lagi untuk gemburkan.", "item": ""}
 	var p: Dictionary = plots[key]
@@ -606,7 +678,221 @@ func fertilize(x: int, y: int) -> Dictionary:
 	p["nut_p"] = mini(100, int(p["nut_p"]) + 30)
 	p["nut_k"] = mini(100, int(p["nut_k"]) + 30)
 	var next_fert: int = sync_fertility(p)
+	p["health"] = mini(100, int(p["health"]) + 5)
+	p["chem_load"] = maxi(0, int(p["chem_load"]) - 1)
+	p["organic_boost_days"] = maxi(int(p["organic_boost_days"]), 3)
+	p["last_fert_kind"] = "organik"
 	return {"kind": "fertilize", "ok": true, "message": "Pupuk +30 N/P/K! Kesuburan %d%%." % next_fert, "item": "fertilizer", "fertility": next_fert}
+
+
+func apply_fertilizer(x: int, y: int, item_id: String) -> Dictionary:
+	if item_id == "fertilizer":
+		return fertilize(x, y)
+	var key := Vector2i(x, y)
+	if not plots.has(key):
+		return {"kind": "fertilize", "ok": false, "message": "Cangkul tanahnya dulu.", "item": ""}
+	var fdef: Dictionary = CropCare.fertilizer_def(item_id)
+	if fdef.is_empty():
+		return {"kind": "fertilize", "ok": false, "message": "Jenis pupuk tidak dikenal.", "item": ""}
+	var p: Dictionary = plots[key]
+	_ensure_land_fields(p, x, y)
+	var cur_h: int = int(p["health"])
+	var all_max: bool = int(p["nut_n"]) >= 100 and int(p["nut_p"]) >= 100 and int(p["nut_k"]) >= 100
+	var need_health: bool = int(fdef["health_delta"]) > 0 and cur_h < 100
+	if all_max and not need_health:
+		return {"kind": "fertilize", "ok": false, "message": "Nutrisi & kesehatan petak sudah maksimal (100%).", "item": ""}
+	p["nut_n"] = clampi(int(p["nut_n"]) + int(fdef["n"]), 0, 100)
+	p["nut_p"] = clampi(int(p["nut_p"]) + int(fdef["p"]), 0, 100)
+	p["nut_k"] = clampi(int(p["nut_k"]) + int(fdef["k"]), 0, 100)
+	var next_fert: int = sync_fertility(p)
+	p["health"] = clampi(cur_h + int(fdef["health_delta"]), 0, 100)
+	var chem_d: int = int(fdef["chem_delta"])
+	p["chem_load"] = maxi(0, int(p["chem_load"]) + chem_d)
+	var ph_d: float = float(fdef["ph_delta"])
+	if absf(ph_d) > 0.001:
+		p["soil_ph"] = clampf(snappedf(float(p["soil_ph"]) + ph_d, 0.01), 4.5, 8.5)
+	var org_d: int = int(fdef["organic_days"])
+	if org_d > 0:
+		p["organic_boost_days"] = maxi(int(p["organic_boost_days"]), org_d)
+	p["last_fert_kind"] = str(fdef["category"])
+
+	var notes: Array[String] = []
+	if bool(fdef["veg_boost"]) and p["crop"] != null and int(p["stage"]) == 1:
+		p["progress"] = int(p["progress"]) + 1
+		notes.append("Vegetatif dipercepat")
+	if bool(fdef["gen_boost"]) and p["crop"] != null and int(p["stage"]) == 2:
+		p["env_score_sum"] = float(p["env_score_sum"]) + 15.0
+		p["health"] = mini(100, int(p["health"]) + 5)
+		notes.append("Generatif didorong")
+	if str(fdef["category"]) == "anorganik" and int(p["chem_load"]) >= 3:
+		p["soil_ph"] = maxf(4.5, snappedf(float(p["soil_ph"]) - 0.10, 0.01))
+		p["health"] = maxi(10, int(p["health"]) - 8)
+		notes.append("beban kimia tinggi!")
+
+	var msg: String = "%s dipakai (%s). Subur %d%%" % [
+		"Pupuk Organik Cair" if item_id == "liquid_compost" else ("Pupuk Urea" if item_id == "urea" else "Pupuk NPK Mutiara"),
+		str(fdef["category_label"]),
+		next_fert,
+	]
+	if not notes.is_empty():
+		msg += " · " + ", ".join(notes)
+	return {
+		"kind": "fertilize",
+		"ok": true,
+		"message": msg,
+		"item": item_id,
+		"category": str(fdef["category"]),
+		"fertility": next_fert,
+		"health": int(p["health"]),
+		"soil_ph": float(p["soil_ph"]),
+		"chem_load": int(p["chem_load"]),
+	}
+
+
+func diagnose_plot(x: int, y: int, guessed_id: String) -> Dictionary:
+	var key := Vector2i(x, y)
+	if not plots.has(key):
+		return {"ok": false, "message": "Petak belum diolah."}
+	var p: Dictionary = plots[key]
+	_ensure_land_fields(p, x, y)
+	var actual: String = CropCare.effective_threat_id(p)
+	if actual.is_empty():
+		return {"ok": false, "message": "Tanaman ini sedang sehat."}
+	var res: Dictionary = CropCare.diagnose_hint(actual, guessed_id)
+	if bool(res["ok"]):
+		p["threat_id"] = actual
+		p["threat_diagnosed"] = true
+	return res
+
+
+func apply_pest_control(x: int, y: int) -> Dictionary:
+	var key := Vector2i(x, y)
+	if not plots.has(key):
+		return {"kind": "pest_control", "ok": false, "message": "Cangkul tanahnya dulu.", "item": ""}
+	var p: Dictionary = plots[key]
+	_ensure_land_fields(p, x, y)
+	var cur_tid: String = str(p.get("threat_id", ""))
+	if not cur_tid.is_empty() and cur_tid != "wereng":
+		return {"kind": "pest_control", "ok": false, "message": CropCare.wrong_tool_hint(cur_tid, "pesticide_bio"), "item": ""}
+	var was_pest: bool = (cur_tid == "wereng") or (cur_tid.is_empty() and str(p.get("status", "")) == "pest")
+	if not was_pest and int(p["pest_shield_days"]) >= 3 and int(p["health"]) >= 100:
+		return {"kind": "pest_control", "ok": false, "message": "Petak sudah terlindungi perisai anti-Wereng.", "item": ""}
+	if was_pest:
+		p["status"] = ""
+		p["threat_id"] = ""
+		p["threat_days"] = 0
+		p["threat_diagnosed"] = false
+	p["health"] = mini(100, int(p["health"]) + 18)
+	p["pest_shield_days"] = 3
+	var msg: String = "Wereng dibasmi! Kesehatan %d%% & perisai 3 hari (mencegah Tungro)." % int(p["health"]) if was_pest else "Perisai anti-Wereng aktif 3 hari (-60% risiko)."
+	return {"kind": "pest_control", "ok": true, "message": msg, "item": "pesticide_bio", "cured": was_pest, "cured_threat": "wereng" if was_pest else "", "health": int(p["health"])}
+
+
+func apply_rat_trap(x: int, y: int) -> Dictionary:
+	var key := Vector2i(x, y)
+	if not plots.has(key):
+		return {"kind": "rat_trap", "ok": false, "message": "Cangkul tanahnya dulu.", "item": ""}
+	var p: Dictionary = plots[key]
+	_ensure_land_fields(p, x, y)
+	var cur_tid: String = str(p.get("threat_id", ""))
+	if not cur_tid.is_empty() and cur_tid != "tikus":
+		return {"kind": "rat_trap", "ok": false, "message": CropCare.wrong_tool_hint(cur_tid, "rat_trap"), "item": ""}
+	var was_rat: bool = (cur_tid == "tikus")
+	if not was_rat and int(p["rodent_trap_days"]) >= 5:
+		return {"kind": "rat_trap", "ok": false, "message": "Perangkap Tikus aktif penuh di petak ini.", "item": ""}
+	if was_rat:
+		p["status"] = ""
+		p["threat_id"] = ""
+		p["threat_days"] = 0
+		p["threat_diagnosed"] = false
+		p["health"] = mini(100, int(p["health"]) + 10)
+	p["rodent_trap_days"] = 5
+	var msg: String = "Tikus diusir! Perangkap melindungi petak & 4 tetangga (+) selama 5 hari." if was_rat else "Perangkap Tikus dipasang! Radius (+) aman 5 hari."
+	return {"kind": "rat_trap", "ok": true, "message": msg, "item": "rat_trap", "cured": was_rat, "cured_threat": "tikus" if was_rat else "", "health": int(p["health"])}
+
+
+func apply_disease_control(x: int, y: int) -> Dictionary:
+	var key := Vector2i(x, y)
+	if not plots.has(key):
+		return {"kind": "disease_control", "ok": false, "message": "Cangkul tanahnya dulu.", "item": ""}
+	var p: Dictionary = plots[key]
+	_ensure_land_fields(p, x, y)
+	var cur_tid: String = str(p.get("threat_id", ""))
+	if not cur_tid.is_empty() and cur_tid != "blas":
+		return {"kind": "disease_control", "ok": false, "message": CropCare.wrong_tool_hint(cur_tid, "fungicide"), "item": ""}
+	var was_dis: bool = (cur_tid == "blas") or (cur_tid.is_empty() and str(p.get("status", "")) == "disease")
+	if not was_dis and int(p["disease_shield_days"]) >= 3 and int(p["health"]) >= 100:
+		return {"kind": "disease_control", "ok": false, "message": "Petak sudah terlindungi perisai anti-Blas.", "item": ""}
+	if was_dis:
+		p["status"] = ""
+		p["threat_id"] = ""
+		p["threat_days"] = 0
+		p["threat_diagnosed"] = false
+	p["health"] = mini(100, int(p["health"]) + 18)
+	p["disease_shield_days"] = 3
+	var msg: String = "Jamur Blas diobati! Kesehatan %d%% & perisai 3 hari." % int(p["health"]) if was_dis else "Perisai anti-Blas aktif 3 hari (-60% risiko)."
+	return {"kind": "disease_control", "ok": true, "message": msg, "item": "fungicide", "cured": was_dis, "cured_threat": "blas" if was_dis else "", "health": int(p["health"])}
+
+
+func eradicate_tungro(x: int, y: int) -> Dictionary:
+	var key := Vector2i(x, y)
+	if not plots.has(key):
+		return {"kind": "eradicate", "ok": false, "message": "Petak kosong.", "item": ""}
+	var p: Dictionary = plots[key]
+	_ensure_land_fields(p, x, y)
+	if str(p.get("threat_id", "")) != "tungro":
+		return {"kind": "eradicate", "ok": false, "message": "Hanya tanaman terinfeksi virus Tungro yang perlu dicabut untuk sanitasi.", "item": ""}
+	_clear_crop_state(p)
+	p["nut_n"] = mini(100, int(p["nut_n"]) + 10)
+	p["nut_p"] = mini(100, int(p["nut_p"]) + 10)
+	p["nut_k"] = mini(100, int(p["nut_k"]) + 10)
+	sync_fertility(p)
+	return {"kind": "eradicate", "ok": true, "message": "Tanaman Tungro dicabut & disanitasi! (+10 N/P/K). Basmi Wereng sekitar dengan Pestisida Nabati.", "item": "", "cured_threat": "tungro"}
+
+
+func tick_growth(minutes_delta: float, season: String, weather: String, is_drought: bool) -> void:
+	if minutes_delta <= 0.0:
+		return
+	var base_pct: float = (minutes_delta / 720.0) * 100.0   # 12 jam siang = 100%
+	for k in plots.keys():
+		var p: Dictionary = plots[k]
+		if p["crop"] == null or is_ripe(k.x, k.y):
+			continue
+		if not bool(p["watered"]) or not str(p.get("status", "")).is_empty():
+			continue
+		_ensure_land_fields(p, k.x, k.y)
+		var env: Dictionary = CropCare.evaluate_environment(p, k, season, weather, is_drought, seed_catalog, self)
+		var rate: float = float(env["rate_mult"])
+		p["day_growth_pct"] = minf(100.0, float(p["day_growth_pct"]) + base_pct * rate)
+
+
+func care_summary(season: String = "Semi", weather: String = "clear", is_drought: bool = false) -> Dictionary:
+	var planted: int = 0
+	var ripe_n: int = 0
+	var need_care: int = 0
+	var sum_h: int = 0
+	var sum_env: int = 0
+	for k in plots.keys():
+		var p: Dictionary = plots[k]
+		if p["crop"] == null:
+			continue
+		_ensure_land_fields(p, k.x, k.y)
+		planted += 1
+		var h: int = int(p["health"])
+		sum_h += h
+		var env: Dictionary = CropCare.evaluate_environment(p, k, season, weather, is_drought, seed_catalog, self)
+		sum_env += int(env["score"])
+		if is_ripe(k.x, k.y):
+			ripe_n += 1
+		if h < 65 or not str(p.get("status", "")).is_empty() or int(p["weed_level"]) > 0 or (int(p["moisture"]) > 85 and not is_drained_tile(k)):
+			need_care += 1
+	return {
+		"planted": planted,
+		"ripe": ripe_n,
+		"need_care": need_care,
+		"avg_health": roundi(float(sum_h) / float(planted)) if planted > 0 else 100,
+		"avg_env": roundi(float(sum_env) / float(planted)) if planted > 0 else 0,
+	}
 
 
 func apply_lime(x: int, y: int) -> Dictionary:
@@ -867,6 +1153,21 @@ func harvest(x: int, y: int, roll_seed: int = -1) -> Dictionary:
 		yield_qty = maxi(1, yield_qty - 1)
 		p["soil_ph"] = maxf(4.5, snappedf(float(p["soil_ph"]) - 0.15, 0.01))
 
+	var env_days: int = int(p.get("env_score_days", 0))
+	var env_avg: float = (float(p.get("env_score_sum", 0.0)) / float(env_days)) if env_days > 0 else 0.0
+	var cur_health: int = int(p.get("health", 100))
+	var env_star_mod: int = 0
+	if env_days > 0:
+		if env_avg >= 85.0 and cur_health >= 80:
+			yield_qty += 1
+			env_star_mod = 1
+		elif env_avg < 35.0 or cur_health < 30:
+			yield_qty = maxi(1, yield_qty - 1)
+			env_star_mod = -1
+	var r_dmg: int = int(p.get("rodent_damage", 0))
+	if r_dmg > 0:
+		yield_qty = maxi(1, yield_qty - r_dmg)
+
 	var w: Array = NPK_CROP_WEIGHTS.get(crop_id, [1.0, 1.0, 1.0])
 	p["nut_n"] = maxi(10, int(p["nut_n"]) - roundi(nut_base * float(w[0])))
 	p["nut_p"] = maxi(10, int(p["nut_p"]) - roundi(nut_base * float(w[1])))
@@ -880,21 +1181,15 @@ func harvest(x: int, y: int, roll_seed: int = -1) -> Dictionary:
 		p["variety"] = var_id
 		p["germinated"] = true
 		p["status"] = ""
+		p["threat_id"] = ""
+		p["threat_days"] = 0
+		p["threat_diagnosed"] = false
+		p["rodent_damage"] = 0
 		p["transplant_fresh"] = false
 		p["transplant_shock"] = false
+		p["day_growth_pct"] = 0.0
 	else:
-		p["crop"] = null
-		p["stage"] = 0
-		p["progress"] = 0
-		p["variety"] = "reguler"
-		p["germinated"] = false
-		p["status"] = ""
-		p["method"] = "direct"
-		p["seed_count"] = 1
-		p["stress_days"] = 0
-		p["transplant_fresh"] = false
-		p["transplant_shock"] = false
-		p["forked_root"] = false
+		_clear_crop_state(p)
 	return {
 		"kind": "harvest",
 		"ok": true,
@@ -908,6 +1203,9 @@ func harvest(x: int, y: int, roll_seed: int = -1) -> Dictionary:
 		"cropping_kind": str(csys["kind"]),
 		"method": cur_method,
 		"forked_root": was_forked,
+		"env_avg": roundi(env_avg),
+		"env_star_mod": env_star_mod,
+		"health": cur_health,
 	}
 
 
@@ -927,6 +1225,8 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 		"germinated": 0,
 		"failed_germination": 0,
 		"outbreaks": 0,
+		"spreads": 0,
+		"threat_counts": {"wereng": 0, "tikus": 0, "blas": 0, "tungro": 0},
 		"water_deficit": 0,
 		"irrigated": 0,
 		"weeds_sprouted": 0,
@@ -936,11 +1236,14 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 		"overcrowded_withered": 0,
 		"depth_failed": 0,
 		"stressed": 0,
+		"unhealthy": 0,
 	}
 	var advanced: int = 0
 	var germ_ok: int = 0
 	var germ_fail: int = 0
 	var outbreaks: int = 0
+	var spreads: int = 0
+	var threat_counts: Dictionary = {"wereng": 0, "tikus": 0, "blas": 0, "tungro": 0}
 	var water_deficit: int = 0
 	var irrigated_cnt: int = 0
 	var weeds_sprouted: int = 0
@@ -950,10 +1253,110 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 	var overcrowded_withered_cnt: int = 0
 	var depth_failed_cnt: int = 0
 	var stressed_cnt: int = 0
+	var unhealthy_cnt: int = 0
 
 	# Pastikan seluruh petak punya field tanah lengkap
 	for k0 in plots.keys():
 		_ensure_land_fields(plots[k0], k0.x, k0.y)
+
+	# Snapshot ancaman aktif sebelum mutasi agar penyebaran tidak berantai ganda dalam 1 malam
+	var active_threats: Dictionary = {}
+	for kt in plots.keys():
+		var pt_t: Dictionary = plots[kt]
+		if pt_t["crop"] != null:
+			var tid_t: String = str(pt_t.get("threat_id", ""))
+			if not tid_t.is_empty():
+				active_threats[kt] = {"id": tid_t, "days": int(pt_t.get("threat_days", 0))}
+
+	# Tahap A: Penyebaran spesifik tiap ancaman yang sudah aktif
+	var sp_idx: int = 0
+	for src_k in active_threats.keys():
+		var info: Dictionary = active_threats[src_k]
+		var tid_s: String = str(info["id"])
+		var tdays_s: int = int(info["days"])
+		sp_idx += 1
+		var s_seed: int = ((day_seed * 131) ^ (src_k.x * 73856093) ^ (src_k.y * 19349663) ^ (sp_idx * 97)) & 0x7FFFFFFF
+		if tid_s == "wereng":
+			# Meloncat ke 4 tetangga ortogonal (+)
+			for di in range(ORTHO_DIRS.size()):
+				var nb: Vector2i = src_k + ORTHO_DIRS[di]
+				if not plots.has(nb):
+					continue
+				var pnb: Dictionary = plots[nb]
+				if pnb["crop"] == null or not str(pnb.get("status", "")).is_empty():
+					continue
+				var ch_w: int = 55
+				if str(pnb["spacing"]) == "lebar":
+					ch_w -= 20
+				if str(cropping_system_at(nb)["kind"]) == "intercrop_class":
+					ch_w -= 15
+				var rh_w: int = ((s_seed + di * 37) ^ 0x4A31) & 0x7FFFFFFF
+				if int(pnb["pest_shield_days"]) > 0 and (rh_w % 100) < 60:
+					continue
+				if ((rh_w >> 3) % 100) < maxi(10, ch_w):
+					_inflict_threat(pnb, "wereng")
+					spreads += 1
+			# Vektor Tungro: Wereng yang dibiarkan >= 1 malam menularkan virus ke petak muda sekitar
+			if tdays_s >= 1:
+				for ky in plots.keys():
+					var dist_t: int = absi(ky.x - src_k.x) + absi(ky.y - src_k.y)
+					if dist_t == 0 or dist_t > 2:
+						continue
+					var py_t: Dictionary = plots[ky]
+					if py_t["crop"] == null or int(py_t["stage"]) > 2 or not str(py_t.get("status", "")).is_empty():
+						continue
+					var rh_tv: int = ((s_seed + ky.x * 13 + ky.y * 29) ^ 0x7B19) & 0x7FFFFFFF
+					if (rh_tv % 100) < 35:
+						_inflict_threat(py_t, "tungro")
+						spreads += 1
+						break
+		elif tid_s == "tikus":
+			# Menyerang 1 tetangga ortogonal jika tidak terlindungi Perangkap Tikus (+)
+			for di_r in range(ORTHO_DIRS.size()):
+				var nb_r: Vector2i = src_k + ORTHO_DIRS[di_r]
+				if not plots.has(nb_r) or is_rodent_protected(nb_r):
+					continue
+				var pnb_r: Dictionary = plots[nb_r]
+				if pnb_r["crop"] == null or not str(pnb_r.get("status", "")).is_empty():
+					continue
+				var ch_r: int = 45 + (15 if int(pnb_r["weed_level"]) > 0 else 0)
+				var rh_r: int = ((s_seed + di_r * 53) ^ 0x2D51) & 0x7FFFFFFF
+				if (rh_r % 100) < ch_r:
+					_inflict_threat(pnb_r, "tikus")
+					spreads += 1
+					break
+		elif tid_s == "blas":
+			# Spora terbawa angin & hujan ke radius Manhattan <= 2
+			var ch_b_base: int = 50 if (weather in ["rain", "wind", "fog"]) else 20
+			for kb in plots.keys():
+				var dist_b: int = absi(kb.x - src_k.x) + absi(kb.y - src_k.y)
+				if dist_b == 0 or dist_b > 2:
+					continue
+				var pb: Dictionary = plots[kb]
+				if pb["crop"] == null or not str(pb.get("status", "")).is_empty():
+					continue
+				var ch_b: int = ch_b_base - (15 if str(pb["spacing"]) == "lebar" else 0)
+				var rh_b: int = ((s_seed + kb.x * 19 + kb.y * 41) ^ 0x6C23) & 0x7FFFFFFF
+				if int(pb["disease_shield_days"]) > 0 and (rh_b % 100) < 60:
+					continue
+				if ((rh_b >> 2) % 100) < maxi(8, ch_b):
+					_inflict_threat(pb, "blas")
+					spreads += 1
+		elif tid_s == "tungro":
+			# Virus HANYA menular bila masih ada vektor Wereng aktif dalam radius <= 2
+			if has_nearby_wereng(src_k, 2):
+				for kt2 in plots.keys():
+					var dist_t2: int = absi(kt2.x - src_k.x) + absi(kt2.y - src_k.y)
+					if dist_t2 == 0 or dist_t2 > 2:
+						continue
+					var pt2: Dictionary = plots[kt2]
+					if pt2["crop"] == null or int(pt2["stage"]) > 2 or not str(pt2.get("status", "")).is_empty():
+						continue
+					var rh_t2: int = ((s_seed + kt2.x * 31 + kt2.y * 17) ^ 0x1E7F) & 0x7FFFFFFF
+					if (rh_t2 % 100) < 40:
+						_inflict_threat(pt2, "tungro")
+						spreads += 1
+						break
 
 	# 1. Irigasi otomatis (setiap unit memakai -3 air dari water_state bila diberikan)
 	var use_ws: bool = water_state.has("water_supply")
@@ -1038,12 +1441,19 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 			continue
 
 		if p["crop"] == null:
-			# Petak bera memulihkan kesuburan alami (+6 N/P/K, +10 bila bermulsa)
+			# Petak bera memulihkan kesuburan alami (+6 N/P/K, +10 bila bermulsa, +2 bila kaya organik)
 			var rec: int = 10 if has_mulch else 6
+			if int(p["organic_boost_days"]) > 0:
+				rec += 2
 			p["nut_n"] = mini(100, int(p["nut_n"]) + rec)
 			p["nut_p"] = mini(100, int(p["nut_p"]) + rec)
 			p["nut_k"] = mini(100, int(p["nut_k"]) + rec)
 			sync_fertility(p)
+			p["chem_load"] = maxi(0, int(p["chem_load"]) - 1)
+			p["pest_shield_days"] = maxi(0, int(p["pest_shield_days"]) - 1)
+			p["disease_shield_days"] = maxi(0, int(p["disease_shield_days"]) - 1)
+			p["organic_boost_days"] = maxi(0, int(p["organic_boost_days"]) - 1)
+			p["day_growth_pct"] = 0.0
 			p["watered"] = false
 			p["water_level"] = 0
 			if has_mulch:
@@ -1168,11 +1578,12 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 
 				var st_s: String = str(p.get("status", ""))
 				if seed_catalog != null and st_s.is_empty():
-					var ob: String = seed_catalog.roll_outbreak_adjusted(var_id, season, weather, rseed ^ 0x5A5A, risk_delta)
-					if not ob.is_empty():
-						p["status"] = ob
-						st_s = ob
+					var new_tid: String = _roll_specific_threat(k, p, season, weather, rseed ^ 0x5A5A, risk_delta)
+					if not new_tid.is_empty():
+						_inflict_threat(p, new_tid)
+						st_s = str(p["status"])
 						outbreaks += 1
+						threat_counts[new_tid] = int(threat_counts.get(new_tid, 0)) + 1
 
 				if st_s.is_empty():
 					var extra_days: int = 0
@@ -1210,6 +1621,61 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 					else:
 						p["progress"] = pr
 
+		# Evaluasi produktivitas lingkungan harian & pembaruan indikator kesehatan tanaman
+		if p["crop"] != null:
+			var env_d: Dictionary = CropCare.evaluate_environment(p, k, season, weather, weather == "drought" or weather == "dry", seed_catalog, self)
+			p["env_score_sum"] = float(p["env_score_sum"]) + float(env_d["score"])
+			p["env_score_days"] = int(p["env_score_days"]) + 1
+			p["age_days"] = int(p["age_days"]) + 1
+			var h_delta: int = 0
+			if not bool(p["watered"]) and pre_evap_moist < 30:
+				h_delta -= 16 if (weather == "drought" or weather == "dry") else 12
+			elif bool(p["watered"]) and int(p.get("water_level", 1)) < water_need_for(p):
+				h_delta -= 8
+			if int(p["moisture"]) > 85 and not drained:
+				h_delta -= 15
+			if int(p["weed_level"]) > 0:
+				h_delta -= 6 * int(p["weed_level"])
+			var cur_st_s: String = str(p.get("status", ""))
+			var cur_tid_e: String = str(p.get("threat_id", ""))
+			if cur_st_s == "pest" or cur_st_s == "disease":
+				var eff_e: String = cur_tid_e if not cur_tid_e.is_empty() else ("wereng" if cur_st_s == "pest" else "blas")
+				if eff_e == "wereng":
+					h_delta -= 22
+				elif eff_e == "tikus":
+					h_delta -= 16
+					p["rodent_damage"] = int(p.get("rodent_damage", 0)) + 1
+					if int(p["stage"]) >= 3 and int(p.get("threat_days", 0)) >= 2:
+						_clear_crop_state(p)
+						withered_cnt += 1
+						p["rodent_trap_days"] = maxi(0, int(p["rodent_trap_days"]) - 1)
+						p["watered"] = false
+						p["water_level"] = 0
+						continue
+				elif eff_e == "blas":
+					h_delta -= 20
+				elif eff_e == "tungro":
+					h_delta -= 14
+				p["threat_days"] = int(p.get("threat_days", 0)) + 1
+			var st_now: int = int(p["stage"])
+			if st_now == 1 and int(p["nut_n"]) < 40:
+				h_delta -= 8
+			elif st_now == 2 and (float(int(p["nut_p"]) + int(p["nut_k"])) * 0.5) < 40.0:
+				h_delta -= 8
+			if bool(p["watered"]) and cur_st_s.is_empty() and int(env_d["score"]) >= 70:
+				h_delta += 10
+			p["health"] = clampi(int(p["health"]) + h_delta, 0, 100)
+			if int(p["health"]) <= 0:
+				_clear_crop_state(p)
+				withered_cnt += 1
+			elif int(p["health"]) < 55:
+				unhealthy_cnt += 1
+
+		p["pest_shield_days"] = maxi(0, int(p["pest_shield_days"]) - 1)
+		p["disease_shield_days"] = maxi(0, int(p["disease_shield_days"]) - 1)
+		p["organic_boost_days"] = maxi(0, int(p["organic_boost_days"]) - 1)
+		p["rodent_trap_days"] = maxi(0, int(p["rodent_trap_days"]) - 1)
+		p["day_growth_pct"] = 0.0
 		if has_mulch:
 			p["mulch_days"] = maxi(0, int(p["mulch_days"]) - 1)
 		p["watered"] = false
@@ -1220,6 +1686,8 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 		"germinated": germ_ok,
 		"failed_germination": germ_fail,
 		"outbreaks": outbreaks,
+		"spreads": spreads,
+		"threat_counts": threat_counts,
 		"water_deficit": water_deficit,
 		"irrigated": irrigated_cnt,
 		"weeds_sprouted": weeds_sprouted,
@@ -1229,8 +1697,72 @@ func end_day(day_seed: int = 1, season: String = "Semi", weather: String = "clea
 		"overcrowded_withered": overcrowded_withered_cnt,
 		"depth_failed": depth_failed_cnt,
 		"stressed": stressed_cnt,
+		"unhealthy": unhealthy_cnt,
 	}
 	return advanced
+
+
+func _inflict_threat(p: Dictionary, tid: String) -> void:
+	var tdef: Dictionary = CropCare.threat_def(tid)
+	if tdef.is_empty():
+		return
+	p["status"] = str(tdef["status"])
+	p["threat_id"] = tid
+	p["threat_days"] = 0
+	p["threat_diagnosed"] = false
+
+
+func _roll_specific_threat(pos: Vector2i, p: Dictionary, season: String, weather: String, rseed: int, risk_delta: float) -> String:
+	var var_id: String = str(p.get("variety", "reguler"))
+	var base_risk: float = 0.14
+	if seed_catalog != null:
+		var vdef: Dictionary = seed_catalog.get_variety(var_id)
+		var res_lvl: float = float(vdef.get("pest_resistance", 2))
+		base_risk = clampf(0.24 - res_lvl * 0.045, 0.04, 0.24)
+	var rh: int = (rseed ^ 0x9E3779B) & 0x7FFFFFFF
+	var roll: float = float(rh % 1000) / 1000.0
+	var adj: float = clampf(base_risk + risk_delta, 0.02, 0.45)
+
+	# Hitung bobot spesifik sesuai ekologi masing-masing ancaman
+	var w_wereng: float = adj * (1.35 if season in ["Panas", "Semi"] else 0.45)
+	if int(p.get("nut_n", 60)) >= 80:
+		w_wereng *= 1.45
+	if str(p.get("spacing", "sedang")) == "rapat":
+		w_wereng *= 1.25
+	if int(p.get("pest_shield_days", 0)) > 0:
+		w_wereng *= 0.40
+
+	var w_tikus: float = 0.0
+	if not is_rodent_protected(pos) and (is_edge_plot(pos) or int(p.get("weed_level", 0)) >= 1):
+		w_tikus = adj * (1.45 if season == "Gugur" else 0.65)
+		if int(p.get("stage", 0)) >= 2:
+			w_tikus *= 1.35
+		if int(p.get("weed_level", 0)) >= 1:
+			w_tikus *= 1.35
+
+	var w_blas: float = adj * (1.50 if (weather in ["rain", "fog"] or season == "Dingin") else 0.50)
+	if int(p.get("moisture", 45)) >= 75:
+		w_blas *= 1.35
+	if str(p.get("spacing", "sedang")) == "rapat":
+		w_blas *= 1.25
+	if int(p.get("disease_shield_days", 0)) > 0:
+		w_blas *= 0.40
+
+	var w_tungro: float = 0.25 if (has_nearby_wereng(pos, 2) and int(p.get("stage", 0)) <= 2) else 0.0
+
+	var tot: float = w_wereng + w_tikus + w_blas + w_tungro
+	if tot <= 0.0 or roll >= minf(0.55, tot):
+		return ""
+	var pick: float = float((rh >> 6) % 1000) / 1000.0 * tot
+	if pick < w_wereng:
+		return "wereng"
+	pick -= w_wereng
+	if pick < w_tikus:
+		return "tikus"
+	pick -= w_tikus
+	if pick < w_blas:
+		return "blas"
+	return "tungro" if w_tungro > 0.0 else ""
 
 
 func _clear_crop_state(p: Dictionary) -> void:
@@ -1240,12 +1772,21 @@ func _clear_crop_state(p: Dictionary) -> void:
 	p["variety"] = "reguler"
 	p["germinated"] = false
 	p["status"] = ""
+	p["threat_id"] = ""
+	p["threat_days"] = 0
+	p["threat_diagnosed"] = false
+	p["rodent_damage"] = 0
 	p["method"] = "direct"
 	p["seed_count"] = 1
 	p["stress_days"] = 0
 	p["transplant_fresh"] = false
 	p["transplant_shock"] = false
 	p["forked_root"] = false
+	p["health"] = 100
+	p["age_days"] = 0
+	p["day_growth_pct"] = 0.0
+	p["env_score_sum"] = 0.0
+	p["env_score_days"] = 0
 
 
 func use_tool(inv: ItemSystem.Inventory, tool_kind: String, crop_arg: String, x: int, y: int, variety: String = "reguler", cfg: Dictionary = {}) -> Dictionary:
@@ -1255,6 +1796,13 @@ func use_tool(inv: ItemSystem.Inventory, tool_kind: String, crop_arg: String, x:
 		inv.add(hr["item"], int(hr["yield"]), 1)
 		return hr
 	if plots.has(key) and not str(plots[key].get("status", "")).is_empty() and (tool_kind == "hoe" or tool_kind == "can"):
+		var tid_u: String = str(plots[key].get("threat_id", ""))
+		if tool_kind == "hoe" and tid_u == "tungro":
+			return eradicate_tungro(x, y)
+		if tool_kind == "hoe" and tid_u == "tikus" and int(plots[key].get("weed_level", 0)) > 0:
+			return clear_weed(x, y)
+		if not tid_u.is_empty():
+			return {"kind": "wrong_tool", "ok": false, "message": CropCare.wrong_tool_hint(tid_u, tool_kind), "item": ""}
 		return treat(x, y)
 	if tool_kind == "hoe":
 		if plots.has(key) and int(plots[key].get("weed_level", 0)) > 0:
@@ -1264,11 +1812,39 @@ func use_tool(inv: ItemSystem.Inventory, tool_kind: String, crop_arg: String, x:
 		return water(x, y)
 	if tool_kind == "fertilizer":
 		if inv.count("fertilizer") <= 0:
-			return {"kind": "fertilize", "ok": false, "message": "Pupuk Kompos habis! Beli di panel Lahan (L).", "item": "fertilizer"}
+			return {"kind": "fertilize", "ok": false, "message": "Pupuk Kompos habis! Beli di panel Rawat (K) atau Lahan (L).", "item": "fertilizer"}
 		var fr: Dictionary = fertilize(x, y)
 		if bool(fr["ok"]):
 			inv.remove("fertilizer", 1)
 		return fr
+	if tool_kind in ["liquid_compost", "urea", "npk_chemical"]:
+		if inv.count(tool_kind) <= 0:
+			return {"kind": "fertilize", "ok": false, "message": "Stok habis! Beli di panel Rawat Tanaman (K).", "item": tool_kind}
+		var fr2: Dictionary = apply_fertilizer(x, y, tool_kind)
+		if bool(fr2["ok"]):
+			inv.remove(tool_kind, 1)
+		return fr2
+	if tool_kind == "pesticide_bio":
+		if inv.count("pesticide_bio") <= 0:
+			return {"kind": "pest_control", "ok": false, "message": "Pestisida Nabati habis! Beli di panel Rawat Tanaman (K).", "item": "pesticide_bio"}
+		var pcr: Dictionary = apply_pest_control(x, y)
+		if bool(pcr["ok"]):
+			inv.remove("pesticide_bio", 1)
+		return pcr
+	if tool_kind == "rat_trap":
+		if inv.count("rat_trap") <= 0:
+			return {"kind": "rat_trap", "ok": false, "message": "Perangkap Tikus habis! Beli di panel Rawat Tanaman (K).", "item": "rat_trap"}
+		var rtr: Dictionary = apply_rat_trap(x, y)
+		if bool(rtr["ok"]):
+			inv.remove("rat_trap", 1)
+		return rtr
+	if tool_kind == "fungicide":
+		if inv.count("fungicide") <= 0:
+			return {"kind": "disease_control", "ok": false, "message": "Fungisida Tembaga habis! Beli di panel Rawat Tanaman (K).", "item": "fungicide"}
+		var dcr: Dictionary = apply_disease_control(x, y)
+		if bool(dcr["ok"]):
+			inv.remove("fungicide", 1)
+		return dcr
 	if tool_kind == "lime":
 		if inv.count("lime") <= 0:
 			return {"kind": "lime", "ok": false, "message": "Kapur Dolomit habis! Beli di panel Lahan (L).", "item": "lime"}
@@ -1350,6 +1926,24 @@ func preview(inv: ItemSystem.Inventory, tool_kind: String, crop_arg: String, x: 
 		var p_low: bool = int(p.get("nut_p", p.get("soil_fertility", 75))) < 100
 		var k_low: bool = int(p.get("nut_k", p.get("soil_fertility", 75))) < 100
 		return "ok" if (n_low or p_low or k_low) else "bad"
+	if tool_kind in ["liquid_compost", "urea", "npk_chemical"]:
+		if not has_plot or inv.count(tool_kind) <= 0:
+			return "bad"
+		var npk_open: bool = int(p.get("nut_n", 75)) < 100 or int(p.get("nut_p", 75)) < 100 or int(p.get("nut_k", 75)) < 100
+		var h_open: bool = (tool_kind == "liquid_compost" and int(p.get("health", 100)) < 100)
+		return "ok" if (npk_open or h_open) else "bad"
+	if tool_kind == "pesticide_bio":
+		var tid_pb: String = str(p.get("threat_id", "")) if has_plot else ""
+		var valid_pb: bool = has_plot and inv.count("pesticide_bio") > 0 and (tid_pb == "wereng" or (tid_pb.is_empty() and (str(p.get("status", "")) == "pest" or int(p.get("pest_shield_days", 0)) < 3)))
+		return "ok" if valid_pb else "bad"
+	if tool_kind == "rat_trap":
+		var tid_rt: String = str(p.get("threat_id", "")) if has_plot else ""
+		var valid_rt: bool = has_plot and inv.count("rat_trap") > 0 and (tid_rt == "tikus" or (tid_rt.is_empty() and int(p.get("rodent_trap_days", 0)) < 5))
+		return "ok" if valid_rt else "bad"
+	if tool_kind == "fungicide":
+		var tid_fg: String = str(p.get("threat_id", "")) if has_plot else ""
+		var valid_fg: bool = has_plot and inv.count("fungicide") > 0 and (tid_fg == "blas" or (tid_fg.is_empty() and (str(p.get("status", "")) == "disease" or int(p.get("disease_shield_days", 0)) < 3)))
+		return "ok" if valid_fg else "bad"
 	if tool_kind == "lime":
 		return "ok" if (has_plot and inv.count("lime") > 0 and float(p.get("soil_ph", 6.5)) < 7.0) else "bad"
 	if tool_kind == "mulch":
@@ -1402,6 +1996,21 @@ func to_dict() -> Array:
 			"transplant_shock": bool(p["transplant_shock"]),
 			"forked_root": bool(p["forked_root"]),
 			"crop_history": (p["crop_history"] as Array).duplicate(),
+			"health": int(p["health"]),
+			"age_days": int(p["age_days"]),
+			"day_growth_pct": float(p["day_growth_pct"]),
+			"env_score_sum": float(p["env_score_sum"]),
+			"env_score_days": int(p["env_score_days"]),
+			"pest_shield_days": int(p["pest_shield_days"]),
+			"disease_shield_days": int(p["disease_shield_days"]),
+			"chem_load": int(p["chem_load"]),
+			"organic_boost_days": int(p["organic_boost_days"]),
+			"last_fert_kind": str(p["last_fert_kind"]),
+			"threat_id": str(p["threat_id"]),
+			"threat_days": int(p["threat_days"]),
+			"threat_diagnosed": bool(p["threat_diagnosed"]),
+			"rodent_damage": int(p["rodent_damage"]),
+			"rodent_trap_days": int(p["rodent_trap_days"]),
 		}
 		out.append([
 			k.x,
@@ -1489,6 +2098,21 @@ func load_dict(data: Array) -> void:
 			"transplant_shock": bool(ext.get("transplant_shock", false)),
 			"forked_root": bool(ext.get("forked_root", false)),
 			"crop_history": hist_arr,
+			"health": clampi(int(ext.get("health", 100)), 0, 100),
+			"age_days": maxi(0, int(ext.get("age_days", 0))),
+			"day_growth_pct": clampf(float(ext.get("day_growth_pct", 0.0)), 0.0, 100.0),
+			"env_score_sum": maxf(0.0, float(ext.get("env_score_sum", 0.0))),
+			"env_score_days": maxi(0, int(ext.get("env_score_days", 0))),
+			"pest_shield_days": clampi(int(ext.get("pest_shield_days", 0)), 0, 3),
+			"disease_shield_days": clampi(int(ext.get("disease_shield_days", 0)), 0, 3),
+			"chem_load": maxi(0, int(ext.get("chem_load", 0))),
+			"organic_boost_days": clampi(int(ext.get("organic_boost_days", 0)), 0, 3),
+			"last_fert_kind": str(ext.get("last_fert_kind", "")),
+			"threat_id": str(ext.get("threat_id", "")),
+			"threat_days": maxi(0, int(ext.get("threat_days", 0))),
+			"threat_diagnosed": bool(ext.get("threat_diagnosed", false)),
+			"rodent_damage": maxi(0, int(ext.get("rodent_damage", 0))),
+			"rodent_trap_days": clampi(int(ext.get("rodent_trap_days", 0)), 0, 5),
 		}
 		sync_fertility(plot)
 		plots[key] = plot

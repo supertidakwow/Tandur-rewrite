@@ -8,6 +8,8 @@ var _save_info: Dictionary = {}
 var _confirm_new: bool = false
 var _btns: Array[Button] = []
 var _motes: Array = []
+var _center_col: VBoxContainer
+var _sign_wrap: Control
 var _sign: PanelContainer
 var _wipe_top: ColorRect
 var _wipe_bot: ColorRect
@@ -44,15 +46,27 @@ func _build_ui() -> void:
 	_fireflies.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fireflies)
 
+	# Kontainer tengah tunggal agar responsif di layar penuh, jendela, maupun half-screen
+	_center_col = VBoxContainer.new()
+	_center_col.add_theme_constant_override("separation", 22)
+	_center_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	_center_col.anchor_left = 0.5
+	_center_col.anchor_right = 0.5
+	_center_col.anchor_top = 0.5
+	_center_col.anchor_bottom = 0.5
+	add_child(_center_col)
+
+	_sign_wrap = Control.new()
+	_sign_wrap.custom_minimum_size = Vector2(580, 268)
+	_sign_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_center_col.add_child(_sign_wrap)
+
 	# Papan kayu gantung
-	_sign = UITheme.make_panel(Game.sprites, "wood", 28)
-	_sign.anchor_left = 0.5
-	_sign.anchor_right = 0.5
-	_sign.offset_left = -320
-	_sign.offset_right = 320
-	_sign.offset_top = 56
-	_sign.offset_bottom = 326
-	add_child(_sign)
+	_sign = UITheme.make_panel(Game.sprites, "wood", 26)
+	_sign.position = Vector2(0, 0)
+	_sign.custom_minimum_size = Vector2(580, 260)
+	_sign.size = Vector2(580, 260)
+	_sign_wrap.add_child(_sign)
 
 	var svb := VBoxContainer.new()
 	svb.add_theme_constant_override("separation", 6)
@@ -83,32 +97,27 @@ func _build_ui() -> void:
 
 	# Menu tombol
 	var menu := VBoxContainer.new()
-	menu.add_theme_constant_override("separation", 14)
-	menu.anchor_left = 0.5
-	menu.anchor_right = 0.5
-	menu.anchor_top = 0.58
-	menu.anchor_bottom = 0.58
-	menu.offset_left = -190
-	menu.offset_right = 190
-	add_child(menu)
+	menu.add_theme_constant_override("separation", 12)
+	menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_center_col.add_child(menu)
 
 	if not _save_info.is_empty():
-		var b_cont: Button = UITheme.make_button("Lanjutkan", Game.sprites, UITheme.UI, Vector2(360, 62))
+		var b_cont: Button = UITheme.make_button("Lanjutkan", Game.sprites, UITheme.UI, Vector2(360, 60))
 		b_cont.pressed.connect(_on_continue)
 		menu.add_child(b_cont)
 		_btns.append(b_cont)
 
-		_btn_new = UITheme.make_button("Mulai Baru", Game.sprites, UITheme.UI, Vector2(360, 62))
+		_btn_new = UITheme.make_button("Mulai Baru", Game.sprites, UITheme.UI, Vector2(360, 60))
 		_btn_new.pressed.connect(_on_new_with_confirm)
 		menu.add_child(_btn_new)
 		_btns.append(_btn_new)
 	else:
-		var b_start: Button = UITheme.make_button("Mulai Bertani", Game.sprites, UITheme.UI, Vector2(360, 62))
+		var b_start: Button = UITheme.make_button("Mulai Bertani", Game.sprites, UITheme.UI, Vector2(360, 60))
 		b_start.pressed.connect(_on_new_direct)
 		menu.add_child(b_start)
 		_btns.append(b_start)
 
-	var b_quit: Button = UITheme.make_button("Keluar", Game.sprites, UITheme.UI, Vector2(360, 62))
+	var b_quit: Button = UITheme.make_button("Keluar", Game.sprites, UITheme.UI, Vector2(360, 60))
 	b_quit.pressed.connect(func() -> void: get_tree().quit())
 	menu.add_child(b_quit)
 	_btns.append(b_quit)
@@ -117,32 +126,38 @@ func _build_ui() -> void:
 		_btns[0].grab_focus()
 
 	if not _save_info.is_empty():
-		var summary: String = "Hari %d, Musim %s  |  %s keping  |  utang %s" % [
+		var summary: String = "Hari %d · Musim %s  ·  %s keping  ·  Utang %s" % [
 			int(_save_info["day"]),
 			str(_save_info["season"]),
 			Game.fmt_num(int(_save_info["gold"])),
 			Game.fmt_num(int(_save_info["debt"])),
 		]
+		var sum_panel := PanelContainer.new()
+		var ssb := StyleBoxFlat.new()
+		ssb.bg_color = Color(0.10, 0.06, 0.04, 0.58)
+		ssb.set_corner_radius_all(6)
+		ssb.content_margin_left = 14
+		ssb.content_margin_right = 14
+		ssb.content_margin_top = 6
+		ssb.content_margin_bottom = 6
+		sum_panel.add_theme_stylebox_override("panel", ssb)
+		sum_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var l_sum: Label = UITheme.make_label(summary, UITheme.SMALL, UITheme.GOLD, true)
-		l_sum.anchor_left = 0.5
-		l_sum.anchor_right = 0.5
-		l_sum.anchor_top = 1.0
-		l_sum.anchor_bottom = 1.0
-		l_sum.offset_left = -360
-		l_sum.offset_right = 360
-		l_sum.offset_top = -68
-		l_sum.offset_bottom = -38
 		l_sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		add_child(l_sum)
+		sum_panel.add_child(l_sum)
+		_center_col.add_child(sum_panel)
 
-	var hint: Label = UITheme.make_label("W / S + Enter, atau klik", UITheme.SMALL, UITheme.CREAM, true)
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
+
+	var hint: Label = UITheme.make_label("W / S + Enter atau klik  ·  F11 layar penuh", UITheme.SMALL, UITheme.CREAM, true)
 	hint.anchor_top = 1.0
 	hint.anchor_bottom = 1.0
 	hint.offset_left = 22
-	hint.offset_right = 300
+	hint.offset_right = 460
 	hint.offset_top = -34
 	hint.offset_bottom = -10
-	hint.modulate = Color(1, 1, 1, 0.78)
+	hint.modulate = Color(1, 1, 1, 0.82)
 	add_child(hint)
 
 	_wipe_top = ColorRect.new()
@@ -191,11 +206,27 @@ func _on_new_with_confirm() -> void:
 	_starting = true
 
 
+func _relayout() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if _sign_wrap != null and _sign != null:
+		var sw: float = minf(580.0, maxf(320.0, vp.x - 48.0))
+		_sign_wrap.custom_minimum_size = Vector2(sw, 268.0)
+		_sign.custom_minimum_size = Vector2(sw, 260.0)
+		_sign.size = Vector2(sw, 260.0)
+	if _center_col != null:
+		var cw: float = minf(640.0, maxf(320.0, vp.x - 32.0))
+		var ch: float = minf(580.0, maxf(360.0, vp.y - 80.0))
+		_center_col.offset_left = -cw * 0.5
+		_center_col.offset_right = cw * 0.5
+		_center_col.offset_top = -ch * 0.5 - 12.0
+		_center_col.offset_bottom = ch * 0.5 - 12.0
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	var sway: float = roundf(sin(_t * 1.3) * 1.2) * 3.0
-	_sign.offset_top = 56.0 + sway
-	_sign.offset_bottom = 326.0 + sway
+	if _sign != null:
+		_sign.position.y = sway
 	_fireflies.queue_redraw()
 	if _starting:
 		_fade_out += dt / 0.55

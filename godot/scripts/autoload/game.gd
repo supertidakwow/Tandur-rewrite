@@ -6,6 +6,7 @@ signal vn_event(event_name: String, args: Array)
 signal state_changed()
 signal hotbar_changed()
 signal planting_config_changed()
+signal waypoint_changed()
 
 const HOTBAR_CUSTOM_COUNT: int = 5
 const DEFAULT_HOTBAR_SLOTS: Array[String] = ["turnip_seed", "carrot_seed", "tomato_seed", "fertilizer", ""]
@@ -50,6 +51,9 @@ const INPUT_ACTIONS: Dictionary = {
 	"journal": [KEY_C],
 	"land_panel": [KEY_L],
 	"planting_panel": [KEY_T],
+	"crop_care_panel": [KEY_K],
+	"world_map": [KEY_M],
+	"market_panel": [KEY_P],
 	"save_game": [KEY_F5],
 	"skip_vn": [KEY_CTRL],
 }
@@ -70,6 +74,8 @@ var quests: QuestSystem
 var journal: JournalSystem
 var story: StorySystem
 var storyline: StorylineSystem
+var exploration: MapExploration
+var market: MarketSystem
 var pending_load: Dictionary = {}
 var last_mouse_down: bool = false
 
@@ -104,6 +110,28 @@ func _exit_tree() -> void:
 		Input.set_custom_mouse_cursor(null, Input.CURSOR_POINTING_HAND)
 
 
+func is_fullscreen() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	var mode: int = DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+
+
+func toggle_fullscreen() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	var go_full: bool = not is_fullscreen()
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if go_full else DisplayServer.WINDOW_MODE_WINDOWED)
+	return go_full
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
+			toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+
+
 func _setup_input_map() -> void:
 	for action in INPUT_ACTIONS.keys():
 		if not InputMap.has_action(action):
@@ -124,6 +152,9 @@ func _wire_services() -> void:
 	quests = QuestSystem.new("res://assets/data/quests.json", state)
 	journal = JournalSystem.new("res://assets/data/facts.json", state)
 	storyline = StorylineSystem.new("res://assets/data/story.json", state)
+	exploration = MapExploration.new(state)
+	market = MarketSystem.new(items, state)
+	market.ensure_initialized(clock.day if clock != null else 1, clock.season() if clock != null else "Semi")
 
 
 func new_game() -> void:
@@ -160,6 +191,9 @@ func new_game() -> void:
 		"water_supply": 100,
 		"water_refill_day": 0,
 		"hotbar_slots": DEFAULT_HOTBAR_SLOTS.duplicate(),
+		"map_regions": {"home": true},
+		"map_waypoint": {},
+		"market": {},
 	}
 	clock = GameClock.new(DAY_REAL_SECONDS)
 	pending_load = {}
@@ -190,6 +224,12 @@ func load_game() -> bool:
 	state.get_or_add("water_refill_day", 0)
 	state.get_or_add("hotbar_slots", DEFAULT_HOTBAR_SLOTS.duplicate())
 	state["hotbar_slots"] = _sanitize_hotbar_slots(state["hotbar_slots"])
+	state.get_or_add("map_regions", {"home": true})
+	if typeof(state["map_regions"]) != TYPE_DICTIONARY:
+		state["map_regions"] = {"home": true}
+	state["map_regions"]["home"] = true
+	state.get_or_add("map_waypoint", {})
+	state.get_or_add("market", {})
 	clock = GameClock.new(DAY_REAL_SECONDS)
 	clock.load_dict(data["clock"])
 	pending_load = data
@@ -348,6 +388,28 @@ func quick_equip_to_hotbar(item_id: String) -> int:
 
 func clear_hotbar_slot(custom_idx: int) -> void:
 	set_hotbar_slot(custom_idx, "")
+
+
+func get_waypoint() -> Dictionary:
+	var raw: Variant = state.get("map_waypoint", {})
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var d: Dictionary = raw
+	if not d.has("x") or not d.has("y"):
+		return {}
+	return d
+
+
+func set_waypoint(tx: int, ty: int, label_s: String, kind_s: String = "pin") -> void:
+	state["map_waypoint"] = {"x": tx, "y": ty, "label": label_s, "kind": kind_s}
+	waypoint_changed.emit()
+	state_changed.emit()
+
+
+func clear_waypoint() -> void:
+	state["map_waypoint"] = {}
+	waypoint_changed.emit()
+	state_changed.emit()
 
 
 static func fmt_num(n: int) -> String:

@@ -27,6 +27,7 @@ var map_filter: String = "system"  # "system" | "pattern" | "rotation"
 
 var _farm: FarmField = null
 var _root: Control
+var _panel: PanelContainer
 var _tab_btns: Array[Button] = []
 var _water_lbl: Label
 var _gold_lbl: Label
@@ -91,20 +92,14 @@ func _build() -> void:
 	dim.color = Color(0.03, 0.02, 0.05, 0.58)
 	_root.add_child(dim)
 
-	var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 16)
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -580
-	panel.offset_right = 580
-	panel.offset_top = -330
-	panel.offset_bottom = 330
-	_root.add_child(panel)
+	_panel = UITheme.make_panel(Game.sprites, "paper", 16)
+	_root.add_child(_panel)
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
 
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
-	panel.add_child(outer)
+	_panel.add_child(outer)
 
 	# Header
 	var header := HBoxContainer.new()
@@ -410,6 +405,10 @@ func _build() -> void:
 	footer.add_child(btn_close)
 
 
+func _relayout() -> void:
+	UITheme.fit_centered_panel(_panel, get_viewport().get_visible_rect().size, 1140.0, 650.0)
+
+
 func open(farm_ref: FarmField, start_tab: int = TAB_NURSERY, focus_tile: Vector2i = Vector2i(-1, -1), focus_crop: String = "", focus_variety: String = "") -> void:
 	_farm = farm_ref
 	current_tab = clampi(start_tab, 0, 2)
@@ -420,6 +419,7 @@ func open(farm_ref: FarmField, start_tab: int = TAB_NURSERY, focus_tile: Vector2
 	if not focus_variety.is_empty() and focus_variety in SeedCatalog.VARIETY_ORDER:
 		ref_variety = focus_variety
 	_status_msg = ""
+	_relayout()
 	_rebuild()
 	is_open = true
 	visible = true

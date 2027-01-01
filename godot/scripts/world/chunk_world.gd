@@ -17,6 +17,7 @@ const CHUNK_CAPS: Dictionary = {
 
 const BIOME_NAMES: Dictionary = {
 	"home": "Desa Sekar",
+	"city": "Pusat Kota · Kota Lembah",
 	"meadow": "Padang Rumput",
 	"forest": "Hutan Kecil",
 	"pond": "Telaga",
@@ -25,8 +26,18 @@ const BIOME_NAMES: Dictionary = {
 	"falls": "Air Terjun Lentera",
 }
 
+const CITY_CHUNKS: Array[Vector2i] = [
+	Vector2i(3, 1),
+	Vector2i(4, 1),
+	Vector2i(3, 2),
+	Vector2i(4, 2),
+]
+
 const FORCED_BIOMES: Dictionary = {
-	Vector2i(3, 1): "fields",
+	Vector2i(3, 1): "city",
+	Vector2i(4, 1): "city",
+	Vector2i(3, 2): "city",
+	Vector2i(4, 2): "city",
 	Vector2i(1, 3): "fields",
 	Vector2i(-1, 1): "fields",
 	Vector2i(1, -1): "meadow",
@@ -85,8 +96,186 @@ static func _pick(rng: RandomNumberGenerator, arr: Array) -> String:
 	return str(arr[rng.randi_range(0, arr.size() - 1)])
 
 
+static func is_city_chunk(cx: int, cy: int) -> bool:
+	return (cx == 3 or cx == 4) and (cy == 1 or cy == 2)
+
+
+static func _generate_city_chunk(cx: int, cy: int) -> Dictionary:
+	var ox: int = cx * CHUNK
+	var oy: int = cy * CHUNK
+	var g: Array = []
+	var hgt: Array = []
+	for ly in range(CHUNK):
+		var ty: int = oy + ly
+		var gr: Array[String] = []
+		var hr: Array[int] = []
+		for lx in range(CHUNK):
+			var tx: int = ox + lx
+			var ch_g: String = "g"
+			# Alun-alun & kawasan pasar batu besar
+			if tx >= 50 and tx <= 77 and ty >= 20 and ty <= 41:
+				ch_g = "c"
+			# Boulevard batu utara-selatan & barat-timur
+			if (tx >= 54 and tx <= 56) or (tx >= 70 and tx <= 72):
+				if ty >= 17 and ty <= 43:
+					ch_g = "c"
+			if (ty >= 22 and ty <= 24) or (ty >= 38 and ty <= 40):
+				if tx >= 48 and tx <= 77:
+					ch_g = "c"
+			# Jalur masuk barat dari jalan Desa Sekar
+			if tx >= 48 and tx <= 54 and ((ty >= 17 and ty <= 18) or (ty >= 22 and ty <= 24)):
+				ch_g = "d"
+			# Tepi taman rumput di sisi terluar kota
+			if tx <= 49 and (ty < 17 or (ty > 18 and ty < 22) or ty > 24):
+				ch_g = "g"
+			if tx >= 78 or ty <= 16 or ty >= 44:
+				ch_g = "g"
+			gr.append(ch_g)
+			hr.append(0)
+		g.append(gr)
+		hgt.append(hr)
+
+	var placed: Array = []
+	var ents: Array[Dictionary] = []
+	var add_o := func(t_nm: String, tx: int, ty: int) -> void:
+		placed.append([t_nm, tx, ty])
+	var add_int := func(ident: String, tx: int, ty: int, sc: String, pr: String) -> void:
+		ents.append({"type": "interact", "id": ident, "x": tx, "y": ty, "script": sc, "prompt": pr})
+
+	if cx == 3 and cy == 1:
+		# Bangunan & 4 lapak barat-utara
+		add_o.call("house_blue", 50, 17)
+		add_o.call("house", 58, 17)
+		add_o.call("stall", 51, 20)
+		add_o.call("stall", 58, 20)
+		add_o.call("stall", 51, 26)
+		add_o.call("stall", 58, 26)
+		# Decor (12 <= 14)
+		add_o.call("signpost", 49, 21)
+		add_int.call("city_gate_sign", 49, 21, "@city_sign", "Papan Kota")
+		add_o.call("flag", 49, 22)
+		add_o.call("flag", 49, 24)
+		add_o.call("lamp_post", 54, 21)
+		add_o.call("lamp_post", 56, 21)
+		add_o.call("lamp_post", 54, 25)
+		add_o.call("lamp_post", 56, 25)
+		add_o.call("crates", 50, 20)
+		add_o.call("crates", 57, 20)
+		add_o.call("barrel", 53, 20)
+		add_o.call("flowerbed", 53, 18)
+		add_o.call("flowerbed", 57, 18)
+		# Pohon (6) & bunga (8)
+		for p in [[48, 16], [53, 16], [57, 16], [62, 16], [48, 26], [48, 29]]:
+			add_o.call("tree_oak", p[0], p[1])
+		for f in [["flower_yellow", 49, 16], ["flower_red", 51, 16], ["flower_blue", 59, 16], ["flower_white", 61, 16], ["flower_yellow", 48, 20], ["flower_red", 48, 22], ["flower_blue", 48, 27], ["flower_white", 48, 30]]:
+			add_o.call(f[0], f[1], f[2])
+		ents.append({"type": "critter", "kind": "bird", "x": 54, "y": 24, "count": 2, "radius": 3.0})
+	elif cx == 4 and cy == 1:
+		# Bangunan & 4 lapak timur-utara (Pupuk, Sarana, Pos Tengkulak, Ekspor)
+		add_o.call("house_green", 66, 17)
+		add_o.call("house_blue", 73, 17)
+		add_o.call("stall", 66, 20)
+		add_o.call("stall", 73, 20)
+		add_o.call("stall", 66, 26)
+		add_o.call("stall", 73, 26)
+		# Decor (12 <= 14)
+		add_o.call("well", 64, 28)
+		add_int.call("city_well", 64, 28, "@city_well", "Isi Air")
+		add_o.call("noticeboard", 69, 25)
+		add_int.call("city_board", 69, 25, "@city_board", "Berita Pasar")
+		add_o.call("lamp_post", 70, 21)
+		add_o.call("lamp_post", 72, 21)
+		add_o.call("lamp_post", 70, 25)
+		add_o.call("lamp_post", 72, 25)
+		add_o.call("flag", 65, 20)
+		add_o.call("flag", 75, 20)
+		add_o.call("cart", 69, 28)
+		add_o.call("crates", 65, 26)
+		add_o.call("crates", 75, 26)
+		add_o.call("bench", 68, 29)
+		add_int.call("city_bench_1", 68, 29, "@sit", "Duduk")
+		# Pohon (6) & bunga (8)
+		for p in [[65, 16], [69, 16], [73, 16], [78, 16], [78, 26], [78, 29]]:
+			add_o.call("tree_sakura" if p[0] == 78 else "tree_birch", p[0], p[1])
+		for f in [["flower_white", 66, 16], ["flower_red", 68, 16], ["flower_yellow", 74, 16], ["flower_blue", 76, 16], ["flower_red", 78, 20], ["flower_yellow", 78, 22], ["flower_white", 78, 27], ["flower_blue", 78, 30]]:
+			add_o.call(f[0], f[1], f[2])
+		ents.append({"type": "critter", "kind": "butterfly", "x": 70, "y": 24, "count": 3, "radius": 3.0})
+	elif cx == 3 and cy == 2:
+		# Kawasan gudang barat & hunian selatan
+		add_o.call("barn", 50, 33)
+		add_o.call("barn", 58, 33)
+		add_o.call("stall", 51, 36)
+		add_o.call("hut", 58, 36)
+		add_o.call("house", 50, 42)
+		add_o.call("house_green", 58, 42)
+		# Decor (11 <= 14)
+		add_o.call("cart", 53, 35)
+		add_o.call("cart", 57, 35)
+		add_o.call("crates", 53, 36)
+		add_o.call("crates", 60, 36)
+		add_o.call("barrel", 50, 36)
+		add_o.call("lamp_post", 54, 37)
+		add_o.call("lamp_post", 56, 37)
+		add_o.call("lamp_post", 54, 41)
+		add_o.call("lamp_post", 56, 41)
+		add_o.call("bench", 53, 40)
+		add_int.call("city_bench_2", 53, 40, "@sit", "Duduk")
+		add_o.call("flowerbed", 57, 40)
+		# Pohon (6) & bunga (8)
+		for p in [[48, 34], [48, 43], [49, 46], [53, 46], [57, 46], [62, 46]]:
+			add_o.call("tree_oak", p[0], p[1])
+		for f in [["flower_blue", 48, 36], ["flower_white", 48, 41], ["flower_yellow", 50, 46], ["flower_red", 52, 46], ["flower_blue", 58, 46], ["flower_white", 60, 46], ["flower_red", 63, 46], ["flower_yellow", 49, 45]]:
+			add_o.call(f[0], f[1], f[2])
+	else:
+		# Kawasan gudang timur, 2 lapak selatan & hunian kota
+		add_o.call("barn", 66, 33)
+		add_o.call("house_blue", 73, 33)
+		add_o.call("stall", 66, 36)
+		add_o.call("stall", 73, 36)
+		add_o.call("house", 66, 42)
+		add_o.call("house_blue", 73, 42)
+		# Decor (11 <= 14)
+		add_o.call("cart", 69, 35)
+		add_o.call("cart", 75, 35)
+		add_o.call("crates", 65, 36)
+		add_o.call("crates", 75, 36)
+		add_o.call("barrel", 68, 36)
+		add_o.call("lamp_post", 70, 37)
+		add_o.call("lamp_post", 72, 37)
+		add_o.call("lamp_post", 70, 41)
+		add_o.call("lamp_post", 72, 41)
+		add_o.call("bench", 68, 40)
+		add_int.call("city_bench_3", 68, 40, "@sit", "Duduk")
+		add_o.call("flag", 72, 33)
+		# Pohon (6) & bunga (8)
+		for p in [[78, 34], [78, 43], [65, 46], [69, 46], [73, 46], [77, 46]]:
+			add_o.call("tree_maple" if p[0] == 78 else "tree_birch", p[0], p[1])
+		for f in [["flower_red", 78, 36], ["flower_yellow", 78, 41], ["flower_white", 66, 46], ["flower_blue", 68, 46], ["flower_yellow", 74, 46], ["flower_red", 76, 46], ["flower_white", 79, 46], ["flower_blue", 77, 45]]:
+			add_o.call(f[0], f[1], f[2])
+
+	var rows: Array[String] = []
+	for y in range(CHUNK):
+		var s: String = ""
+		for x in range(CHUNK):
+			s += str(g[y][x])
+		rows.append(s)
+
+	return {
+		"cx": cx,
+		"cy": cy,
+		"biome": "city",
+		"ground": rows,
+		"height": hgt,
+		"ramps": {},
+		"objects_raw": placed,
+		"entities": ents,
+	}
+
+
 static func generate_chunk(seed_val: int, cx: int, cy: int, forced_biome: String = "", anchor_rect: Array = []) -> Dictionary:
 	var biome: String = forced_biome if not forced_biome.is_empty() else biome_for(seed_val, cx, cy)
+	if biome == "city":
+		return _generate_city_chunk(cx, cy)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = mix_seed(seed_val, cx, cy, 0)
 	var ox: int = cx * CHUNK
@@ -435,13 +624,23 @@ func init_with_anchor(p_seed: int, defs: Dictionary, anchor: MapData) -> void:
 					var ty: int = cy * CHUNK + ly
 					if tx >= 0 and tx < anchor.width and ty >= 0 and ty < anchor.height:
 						out_row += anchor.ground[ty][tx]
+					elif cx == 2 and cy == 0 and tx >= 46 and ty == 15:
+						out_row += "d"
+					elif cx == 2 and cy == 1 and tx >= 46 and ty >= 16 and ty <= 23:
+						out_row += "d"
 					else:
 						out_row += row_chars[lx]
 				g_rows.append(out_row)
 
 			var objs: Array[Dictionary] = []
 			for raw_o in gen["objects_raw"]:
-				objs.append(_make_placed(str(raw_o[0]), int(raw_o[1]), int(raw_o[2]), 0.0))
+				var r_x: int = int(raw_o[1])
+				var r_y: int = int(raw_o[2])
+				if cx == 2 and cy == 0 and r_x >= 46 and r_y >= 14:
+					continue
+				if cx == 2 and cy == 1 and r_x >= 46 and r_y <= 24:
+					continue
+				objs.append(_make_placed(str(raw_o[0]), r_x, r_y, 0.0))
 			for ao in anchor.objects:
 				if _fdiv(int(ao["x"]), CHUNK) == cx and _fdiv(int(ao["y"]), CHUNK) == cy:
 					objs.append(ao)
@@ -622,11 +821,20 @@ func update_reveal(px: float, py: float, dt: float, rings_open: int = 1) -> Dict
 			var ch: Dictionary = ensure_chunk(cx, cy)
 			if str(ch["state"]) != "hidden":
 				continue
-			if ring_of(cx, cy) > rings_open:
+			var eff_ring: int = 1 if is_city_chunk(cx, cy) else ring_of(cx, cy)
+			if eff_ring > rings_open:
 				locked = true
 				continue
 			reveal(cx, cy, true)
 			started.append(ch)
+			if is_city_chunk(cx, cy):
+				for cc in CITY_CHUNKS:
+					if cc.x == cx and cc.y == cy:
+						continue
+					var c_ch: Dictionary = ensure_chunk(cc.x, cc.y)
+					if str(c_ch["state"]) == "hidden":
+						reveal(cc.x, cc.y, true)
+						started.append(c_ch)
 	for ch in chunks.values():
 		if str(ch["state"]) == "revealing":
 			ch["t"] = float(ch["t"]) + dt

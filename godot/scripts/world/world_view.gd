@@ -318,18 +318,18 @@ func _object_sprite_name(def: Dictionary, x: int, y: int) -> String:
 	return sp_o
 
 
-func _draw_sprite(sprite_name: String, wx: float, wy: float, col: Color = Color.WHITE, flip_x: bool = false, shear: float = 0.0) -> void:
+func _draw_sprite(sprite_name: String, wx: float, wy: float, col: Color = Color.WHITE, flip_x: bool = false, shear: float = 0.0, scale_y: float = 1.0) -> void:
 	var tex: Texture2D = Game.sprites.get_tex(sprite_name)
 	var anc: Vector2 = Game.sprites.get_anchor(sprite_name)
 	var sz: Vector2 = tex.get_size()
 	var ax: float = (sz.x - anc.x) if flip_x else anc.x
 	var x0: float = roundf(wx - ax)
-	var y0: float = roundf(wy - anc.y)
-	if not flip_x and absf(shear) < 0.01:
+	var y0: float = roundf(wy - anc.y * scale_y)
+	if not flip_x and absf(shear) < 0.01 and is_equal_approx(scale_y, 1.0):
 		draw_texture(tex, Vector2(x0, y0), col)
 		return
 	var x1: float = x0 + sz.x
-	var y1: float = y0 + sz.y
+	var y1: float = y0 + sz.y * scale_y
 	var u0: float = 1.0 if flip_x else 0.0
 	var u1: float = 0.0 if flip_x else 1.0
 	var pts := PackedVector2Array([
@@ -595,6 +595,14 @@ func _draw() -> void:
 				draw_rect(Rect2(dx_r, dy_r, 5.0, 4.0), Color(0.14, 0.18, 0.22))
 				draw_rect(Rect2(dx_r + 1.0, dy_r + 1.0, 1.0, 2.0), Color(0.45, 0.72, 0.92))
 				draw_rect(Rect2(dx_r + 3.0, dy_r + 1.0, 1.0, 2.0), Color(0.45, 0.72, 0.92))
+			# Perangkap Tikus aktif (papan kayu + kawat + umpan kuning)
+			if int(pl.get("rodent_trap_days", 0)) > 0:
+				var tx_r: float = roundf(wp_p.x) - 10.0
+				var ty_r: float = roundf(wp_p.y) + 1.0
+				draw_rect(Rect2(tx_r - 1.0, ty_r - 1.0, 7.0, 5.0), Color(0.18, 0.11, 0.06))
+				draw_rect(Rect2(tx_r, ty_r, 5.0, 3.0), Color(0.68, 0.46, 0.24))
+				draw_rect(Rect2(tx_r + 1.0, ty_r - 1.0, 3.0, 2.0), Color(0.76, 0.80, 0.84))
+				draw_rect(Rect2(tx_r + 2.0, ty_r + 1.0, 1.0, 1.0), Color(0.98, 0.82, 0.24))
 			# Indikator gulma (tuft hijau kecil)
 			var wlv: int = int(pl.get("weed_level", 0))
 			if wlv > 0:
@@ -631,10 +639,18 @@ func _draw() -> void:
 					if sc_n >= 3:
 						draw_rect(Rect2(roundf(wp_p.x + dx_sp) - 1.0, roundf(wp_p.y) - 1.0, 2.0, 2.0), Color(0.56, 0.92, 0.42, 0.95))
 				var crop_tint: Color = Color.WHITE
-				if status_s == "pest":
-					crop_tint = Color(1.15, 0.72, 0.62)
-				elif status_s == "disease":
-					crop_tint = Color(1.05, 1.02, 0.62)
+				var eff_tid_v: String = CropCare.effective_threat_id(pl)
+				var crop_sy: float = 1.0
+				if eff_tid_v == "wereng":
+					crop_tint = Color(1.16, 0.76, 0.42)   # hopperburn cokelat-oranye
+				elif eff_tid_v == "tikus":
+					crop_tint = Color(0.92, 0.86, 0.76)
+					crop_sy = 0.80
+				elif eff_tid_v == "blas":
+					crop_tint = Color(0.84, 0.90, 0.84)   # hijau pucat-kelabu
+				elif eff_tid_v == "tungro":
+					crop_tint = Color(1.18, 0.92, 0.30)   # kuning-jingga virus + kerdil
+					crop_sy = 0.76
 				elif int(pl.get("stress_days", 0)) > 0 or bool(pl.get("transplant_shock", false)):
 					crop_tint = Color(1.10, 0.86, 0.68)
 				elif v_id == "lokal":
@@ -643,13 +659,15 @@ func _draw() -> void:
 					crop_tint = Color(0.94, 1.06, 0.94)
 				elif v_id == "premium":
 					crop_tint = Color(1.08, 1.02, 0.84)
-				var warn_tag: String = status_s
+				var warn_tag: String = eff_tid_v if not eff_tid_v.is_empty() else status_s
 				if warn_tag.is_empty():
 					if int(pl.get("stress_days", 0)) > 0 or bool(pl.get("transplant_shock", false)) or bool(pl.get("forked_root", false)):
 						warn_tag = "stress"
 					elif ck == "monoculture":
 						warn_tag = "mono"
-				items.append([float(key.x + key.y), 1, "sprite", "crop_%s_%d" % [pl["crop"], st], wp_p.x, wp_p.y, crop_tint, false, _sway(0.7, key.x, key.y) if st > 0 else 0.0, warn_tag])
+				var health_v: int = clampi(int(pl.get("health", 100)), 0, 100)
+				var has_shield: bool = int(pl.get("pest_shield_days", 0)) > 0 or int(pl.get("disease_shield_days", 0)) > 0
+				items.append([float(key.x + key.y), 1, "sprite", "crop_%s_%d" % [pl["crop"], st], wp_p.x, wp_p.y, crop_tint, false, _sway(0.7, key.x, key.y) if st > 0 else 0.0, warn_tag, health_v, has_shield, st, crop_sy])
 
 	# Kursor tile (tanah datar langsung, di bukit digambar di atas bloknya)
 	if player != null and player.has_path():
@@ -688,6 +706,8 @@ func _draw() -> void:
 		var cr_d: float = cr.depth()
 		items.append([cr_d, 2, "critter", cr])
 	for n in npcs:
+		if n.hidden:
+			continue
 		var nd: float = n.depth()
 		var ntx: int = roundi(n.gx)
 		var nty: int = roundi(n.gy)
@@ -715,19 +735,55 @@ func _draw() -> void:
 			if cursor_mode != "" and is_equal_approx(float(it[0]), cursor_block_depth) and int(it[3][0]) == cursor_tx and int(it[3][1]) == cursor_ty:
 				_draw_sprite("cursor_" + cursor_mode, cursor_pos.x, cursor_pos.y)
 		elif kind_it == "sprite":
-			_draw_sprite(it[3], float(it[4]), float(it[5]), it[6], bool(it[7]), float(it[8]))
+			var sy_it: float = float(it[13]) if it.size() >= 14 else 1.0
+			_draw_sprite(it[3], float(it[4]), float(it[5]), it[6], bool(it[7]), float(it[8]), sy_it)
+			var cx_i: float = roundf(float(it[4]))
+			var cy_i: float = roundf(float(it[5]))
 			if it.size() >= 10 and not str(it[9]).is_empty():
 				var tag_s: String = str(it[9])
+				if tag_s == "wereng":
+					# Titik serangga cokelat kecil berkedip/melompat di pangkal batang
+					var hop: float = roundf(absf(sin(world_time * 7.5 + cx_i)) * 3.0)
+					draw_rect(Rect2(cx_i - 5.0, cy_i - 4.0 - hop, 2.0, 2.0), Color(0.28, 0.14, 0.06))
+					draw_rect(Rect2(cx_i + 3.0, cy_i - 6.0 - (3.0 - hop), 2.0, 2.0), Color(0.36, 0.18, 0.08))
+				elif tag_s == "tikus":
+					# Goresan tanah gelap bekas gigitan tikus di pinggir petak
+					draw_rect(Rect2(cx_i - 6.0, cy_i - 1.0, 4.0, 2.0), Color(0.18, 0.12, 0.08, 0.92))
+					draw_rect(Rect2(cx_i + 2.0, cy_i + 1.0, 3.0, 2.0), Color(0.18, 0.12, 0.08, 0.92))
+				elif tag_s == "blas":
+					# Bercak belah ketupat abu-cokelat di tengah daun
+					draw_rect(Rect2(cx_i - 4.0, cy_i - 11.0, 3.0, 2.0), Color(0.36, 0.34, 0.30, 0.95))
+					draw_rect(Rect2(cx_i + 1.0, cy_i - 8.0, 3.0, 2.0), Color(0.42, 0.38, 0.32, 0.95))
 				var ind_col: Color = Color(0.95, 0.30, 0.25)
-				if tag_s == "disease":
-					ind_col = Color(0.95, 0.86, 0.22)
+				if tag_s == "wereng":
+					ind_col = Color(0.88, 0.42, 0.16)
+				elif tag_s == "tikus":
+					ind_col = Color(0.56, 0.40, 0.26)
+				elif tag_s == "blas":
+					ind_col = Color(0.62, 0.68, 0.74)
+				elif tag_s == "tungro" or tag_s == "disease":
+					ind_col = Color(0.96, 0.80, 0.18)
 				elif tag_s == "stress":
 					ind_col = Color(0.98, 0.56, 0.16)
 				elif tag_s == "mono":
 					ind_col = Color(0.84, 0.62, 0.34)
 				var ox_ind: float = 4.0 if tag_s == "mono" else -2.0
-				draw_rect(Rect2(roundf(float(it[4])) + ox_ind, roundf(float(it[5])) - 22.0, 4.0, 4.0), Color(0.08, 0.04, 0.02))
-				draw_rect(Rect2(roundf(float(it[4])) + ox_ind + 1.0, roundf(float(it[5])) - 21.0, 2.0, 2.0), ind_col)
+				draw_rect(Rect2(cx_i + ox_ind, cy_i - 22.0, 4.0, 4.0), Color(0.08, 0.04, 0.02))
+				draw_rect(Rect2(cx_i + ox_ind + 1.0, cy_i - 21.0, 2.0, 2.0), ind_col)
+			if it.size() >= 13:
+				var h_val: int = int(it[10])
+				var shield_on: bool = bool(it[11])
+				var st_val: int = int(it[12])
+				if h_val < 85 or (it.size() >= 10 and not str(it[9]).is_empty() and str(it[9]) != "mono"):
+					var hcol: Color = CropCare.health_tier(h_val)["color"]
+					draw_rect(Rect2(cx_i - 7.0, cy_i - 26.0, 14.0, 3.0), Color(0.08, 0.04, 0.02, 0.9))
+					var fw: float = maxf(1.0, roundf(12.0 * float(h_val) / 100.0))
+					draw_rect(Rect2(cx_i - 6.0, cy_i - 25.0, fw, 1.0), hcol)
+				if shield_on:
+					draw_rect(Rect2(cx_i + 6.0, cy_i - 16.0, 3.0, 3.0), Color(0.10, 0.22, 0.22))
+					draw_rect(Rect2(cx_i + 7.0, cy_i - 15.0, 1.0, 1.0), Color(0.36, 0.92, 0.84))
+				if st_val >= 3 and (int(world_time * 4.0) % 2 == 0):
+					draw_rect(Rect2(cx_i - 1.0, cy_i - 29.0, 2.0, 2.0), Color(1.0, 0.92, 0.44, 0.95))
 		elif kind_it == "critter":
 			var cr: CritterEntity = it[3]
 			var cp: Vector2 = cr.world_position()
@@ -737,7 +793,14 @@ func _draw() -> void:
 		elif kind_it == "npc":
 			var n_ent: NPCEntity = it[3]
 			var np: Vector2 = n_ent.world_position()
-			_draw_sprite(n_ent.frame_name(), roundf(np.x), roundf(np.y - n_ent.lift), Color.WHITE, n_ent.facing == "left")
+			_draw_sprite(n_ent.frame_name(), roundf(np.x), roundf(np.y - n_ent.lift), n_ent.tint, n_ent.facing == "left")
+			if n_ent.role == "tengkulak":
+				var bob_t: float = sin(world_time * 4.5 + n_ent.anim_t) * 2.0
+				var bx: float = roundf(np.x)
+				var by: float = roundf(np.y - n_ent.lift - 36.0 + bob_t)
+				draw_rect(Rect2(bx - 6.0, by - 6.0, 12.0, 12.0), Color(0.16, 0.10, 0.04, 0.90))
+				draw_rect(Rect2(bx - 5.0, by - 5.0, 10.0, 10.0), Color(0.98, 0.80, 0.24, 0.95), false, 1.0)
+				draw_texture_rect(Game.sprites.get_tex("icon_coin"), Rect2(bx - 4.0, by - 4.0, 8.0, 8.0), false)
 		elif kind_it == "player":
 			var pp: Vector2 = player.world_position()
 			var py: float = roundf(pp.y - player.lift)

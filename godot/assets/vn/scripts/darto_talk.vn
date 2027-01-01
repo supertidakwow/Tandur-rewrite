@@ -5,6 +5,7 @@ if darto_met goto again
 set darto_met = true
 darto: Nah, ini dia petani baru! Aku Darto. Lapak ini buka tiap hari, hujan atau terik.
 darto(happy): Benih di sini segar semua. Hasil panenmu juga kubeli dengan harga adil.
+darto(neutral): Lapakku cuma pasar kecil desa buat keperluan harian. Kalau mau transaksi besar dan ketemu banyak tengkulak, jalan terus ke timur menuju Pusat Kota!
 goto shop
 
 label again
@@ -13,6 +14,7 @@ darto(happy): Ah, {player_name}! Mau belanja atau jual hasil panen?
 label shop
 menu
 * Buka Katalog & Varietas Bibit -> seed_shop
+* Buka Bursa & Analitik Pasar -> market_hub
 * Beli benih lobak (10 keping) -> buy_turnip
 * Beli benih wortel (14 keping) -> buy_carrot
 * Beli benih tomat (22 keping) -> buy_tomato
@@ -23,6 +25,12 @@ menu
 label seed_shop
 darto(happy): Silakan lihat katalog lengkapku! Tersedia varietas Lokal, Reguler, Unggul, sampai Premium.
 emit open_seed_shop
+hide darto
+end
+
+label market_hub
+darto(happy): Ini papan bursa dan analitik pasar! Pantau stok, harga antarwilayah, kontrak, dan berita pasar setiap hari.
+emit open_market
 hide darto
 end
 

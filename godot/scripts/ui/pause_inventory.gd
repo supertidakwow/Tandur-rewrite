@@ -10,14 +10,19 @@ class PauseOverlay extends CanvasLayer:
 
 	var is_open: bool = false
 	var _root: Control
+	var _panel: PanelContainer
 	var _btn_mode: Button
 	var _btn_sound: Button
+	var _btn_screen: Button
 
 	func _mode_label() -> String:
 		return "Minigame: selalu main" if str(Game.get_var("mini_mode", "skip")) == "always" else "Minigame: lewati jika ahli"
 
 	func _sound_label() -> String:
 		return "Suara: Bisu" if bool(Game.get_var("sound_muted", false)) else "Suara: Nyala"
+
+	func _screen_label() -> String:
+		return "Layar: Penuh (F11)" if Game.is_fullscreen() else "Layar: Jendela (F11)"
 
 	func _ready() -> void:
 		layer = 25
@@ -31,21 +36,15 @@ class PauseOverlay extends CanvasLayer:
 		dim.color = Color(0.03, 0.02, 0.05, 0.52)
 		_root.add_child(dim)
 
-		var panel: PanelContainer = UITheme.make_panel(Game.sprites, "wood", 28)
-		panel.anchor_left = 0.5
-		panel.anchor_right = 0.5
-		panel.anchor_top = 0.5
-		panel.anchor_bottom = 0.5
-		panel.offset_left = -230
-		panel.offset_right = 230
-		panel.offset_top = -238
-		panel.offset_bottom = 238
-		_root.add_child(panel)
+		_panel = UITheme.make_panel(Game.sprites, "wood", 26)
+		_root.add_child(_panel)
+		get_viewport().size_changed.connect(_relayout)
+		_relayout()
 
 		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 12)
+		vb.add_theme_constant_override("separation", 10)
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		panel.add_child(vb)
+		_panel.add_child(vb)
 
 		var title: Label = UITheme.make_label("Jeda", UITheme.BODY, UITheme.CREAM, true)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -74,7 +73,7 @@ class PauseOverlay extends CanvasLayer:
 		)
 		vb.add_child(_btn_mode)
 
-		_btn_sound = UITheme.make_button(_sound_label(), Game.sprites, UITheme.UI, Vector2(380, 52))
+		_btn_sound = UITheme.make_button(_sound_label(), Game.sprites, UITheme.UI, Vector2(360, 48))
 		_btn_sound.pressed.connect(func() -> void:
 			var nxt_m: bool = not bool(Game.get_var("sound_muted", false))
 			Game.set_var("sound_muted", nxt_m)
@@ -84,29 +83,44 @@ class PauseOverlay extends CanvasLayer:
 		)
 		vb.add_child(_btn_sound)
 
-		var b_save: Button = UITheme.make_button("Simpan (F5)", Game.sprites, UITheme.UI, Vector2(380, 52))
+		_btn_screen = UITheme.make_button(_screen_label(), Game.sprites, UITheme.UI, Vector2(360, 48))
+		_btn_screen.pressed.connect(func() -> void:
+			Game.toggle_fullscreen()
+			_btn_screen.text = _screen_label()
+			Game.sfx.play("click")
+		)
+		vb.add_child(_btn_screen)
+
+		var b_save: Button = UITheme.make_button("Simpan (F5)", Game.sprites, UITheme.UI, Vector2(360, 48))
 		b_save.pressed.connect(func() -> void:
 			Game.sfx.play("click")
 			save_requested.emit()
 		)
 		vb.add_child(b_save)
 
-		var b_title: Button = UITheme.make_button("Simpan & ke judul", Game.sprites, UITheme.UI, Vector2(380, 52))
+		var b_title: Button = UITheme.make_button("Simpan & ke judul", Game.sprites, UITheme.UI, Vector2(360, 48))
 		b_title.pressed.connect(func() -> void:
 			Game.sfx.play("click")
 			quit_to_title_requested.emit()
 		)
 		vb.add_child(b_title)
 
-		var hint: Label = UITheme.make_label("G Tas  B Bibit  L Lahan  Q Misi  C Catatan  F5", UITheme.SMALL, UITheme.CREAM, true)
+		var hint: Label = UITheme.make_label("G: Tas · B: Bibit · L: Lahan · T: Teknik · F5: Simpan", UITheme.SMALL, UITheme.CREAM, true)
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(hint)
+
+	func _relayout() -> void:
+		UITheme.fit_centered_panel(_panel, get_viewport().get_visible_rect().size, 460.0, 520.0)
 
 	func open() -> void:
 		if _btn_mode != null:
 			_btn_mode.text = _mode_label()
 		if _btn_sound != null:
 			_btn_sound.text = _sound_label()
+		if _btn_screen != null:
+			_btn_screen.text = _screen_label()
+		_relayout()
 		is_open = true
 		visible = true
 
@@ -133,6 +147,7 @@ class InventoryOverlay extends CanvasLayer:
 
 	var is_open: bool = false
 	var _root: Control
+	var _panel: PanelContainer
 	var _grid: GridContainer
 	var _hotbar_row: HBoxContainer
 	var _gold_lbl: Label
@@ -164,24 +179,18 @@ class InventoryOverlay extends CanvasLayer:
 		dim.color = Color(0.03, 0.02, 0.05, 0.54)
 		_root.add_child(dim)
 
-		var panel: PanelContainer = UITheme.make_panel(Game.sprites, "paper", 18)
-		panel.anchor_left = 0.5
-		panel.anchor_right = 0.5
-		panel.anchor_top = 0.5
-		panel.anchor_bottom = 0.5
-		panel.offset_left = -380
-		panel.offset_right = 380
-		panel.offset_top = -300
-		panel.offset_bottom = 300
-		_root.add_child(panel)
+		_panel = UITheme.make_panel(Game.sprites, "paper", 18)
+		_root.add_child(_panel)
+		get_viewport().size_changed.connect(_relayout)
+		_relayout()
 
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 8)
-		panel.add_child(vb)
+		_panel.add_child(vb)
 
 		var header := HBoxContainer.new()
 		vb.add_child(header)
-		header.add_child(UITheme.make_label("Tas & Atur Hotbar", UITheme.BODY, UITheme.INK, false))
+		header.add_child(UITheme.make_label("Tas", UITheme.BODY, UITheme.INK, false))
 		var spacer := Control.new()
 		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(spacer)
@@ -239,7 +248,7 @@ class InventoryOverlay extends CanvasLayer:
 		hb_div.custom_minimum_size = Vector2(0, 2)
 		vb.add_child(hb_div)
 
-		var hb_title: Label = UITheme.make_label("Hotbar Aktif — Slot 1–2 tetap, Slot 3–7 bebas diisi (klik kanan cepat pasang/lepas)", UITheme.SMALL, UITheme.INK, false)
+		var hb_title: Label = UITheme.make_label("Hotbar (1–2 tetap, 3–7 bisa diatur)", UITheme.SMALL, UITheme.INK, false)
 		hb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(hb_title)
 
@@ -258,11 +267,11 @@ class InventoryOverlay extends CanvasLayer:
 		footer.alignment = BoxContainer.ALIGNMENT_CENTER
 		vb.add_child(footer)
 
-		_btn_equip = UITheme.make_button("Pasang Cepat", Game.sprites, UITheme.SMALL, Vector2(160, 42))
+		_btn_equip = UITheme.make_button("Pasang", Game.sprites, UITheme.SMALL, Vector2(140, 42))
 		_btn_equip.pressed.connect(_on_quick_equip_pressed)
 		footer.add_child(_btn_equip)
 
-		_btn_unequip = UITheme.make_button("Lepas Slot", Game.sprites, UITheme.SMALL, Vector2(140, 42))
+		_btn_unequip = UITheme.make_button("Lepas", Game.sprites, UITheme.SMALL, Vector2(140, 42))
 		_btn_unequip.pressed.connect(_on_unequip_pressed)
 		footer.add_child(_btn_unequip)
 
@@ -284,6 +293,9 @@ class InventoryOverlay extends CanvasLayer:
 		_tt_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tvb.add_child(_tt_body)
 
+	func _relayout() -> void:
+		UITheme.fit_centered_panel(_panel, get_viewport().get_visible_rect().size, 740.0, 580.0)
+
 	func open(inv: ItemSystem.Inventory) -> void:
 		var focused: Control = get_viewport().gui_get_focus_owner()
 		if focused != null:
@@ -291,7 +303,8 @@ class InventoryOverlay extends CanvasLayer:
 		_inv_ref = inv
 		_selected_bag_item = ""
 		_selected_hotbar_idx = -1
-		_set_status("Klik item bibit/sarana lalu pilih slot Hotbar 3–7 (atau klik kanan untuk pasang cepat).", UITheme.INK_DIM)
+		_set_status("Klik item lalu pilih slot 3–7, atau klik kanan untuk pasang cepat.", UITheme.INK_DIM)
+		_relayout()
 		_rebuild()
 		is_open = true
 		visible = true
@@ -319,13 +332,13 @@ class InventoryOverlay extends CanvasLayer:
 		var nm: String = Game.items.item_name(item_id)
 		if r == -2:
 			Game.sfx.play("error")
-			_set_status("Item '%s' tidak bisa dipasang ke hotbar." % nm, Color(0.68, 0.22, 0.16))
+			_set_status("%s tidak bisa dipasang di hotbar." % nm, Color(0.68, 0.22, 0.16))
 		elif r == -1:
 			Game.sfx.play("error")
-			_set_status("Hotbar penuh! Pilih slot 3–7 untuk mengganti '%s' atau lepas satu slot dulu." % nm, Color(0.68, 0.22, 0.16))
+			_set_status("Hotbar penuh. Pilih slot 3–7 untuk mengganti atau lepas satu slot.", Color(0.68, 0.22, 0.16))
 		else:
 			Game.sfx.play("click")
-			_set_status("'%s' terpasang di Hotbar slot %d." % [nm, r + 3], Color(0.16, 0.45, 0.24))
+			_set_status("%s dipasang di slot %d." % [nm, r + 3], Color(0.16, 0.45, 0.24))
 			_selected_bag_item = ""
 			_selected_hotbar_idx = r
 			_rebuild()
@@ -339,7 +352,7 @@ class InventoryOverlay extends CanvasLayer:
 		var prev_nm: String = Game.items.item_name(slots[_selected_hotbar_idx])
 		Game.clear_hotbar_slot(_selected_hotbar_idx)
 		Game.sfx.play("click")
-		_set_status("'%s' dilepas dari Hotbar slot %d (tetap tersimpan di Tas)." % [prev_nm, _selected_hotbar_idx + 3], Color(0.16, 0.45, 0.24))
+		_set_status("%s dilepas dari slot %d." % [prev_nm, _selected_hotbar_idx + 3], Color(0.16, 0.45, 0.24))
 		_rebuild()
 
 	func _on_bag_slot_click(item: Dictionary, button: int) -> void:

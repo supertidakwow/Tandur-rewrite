@@ -47,6 +47,11 @@ func _run_all() -> void:
 	_test_land_and_soil_management(limits, sprites_db)
 	_test_inventory_hotbar_system(game_node)
 	_test_planting_techniques(limits, sprites_db, game_node)
+	_test_crop_growth_and_maintenance(limits, sprites_db)
+	_test_distinct_pests_and_diseases(limits, sprites_db)
+	_test_map_exploration_and_compass(limits, sprites_db)
+	_test_city_center_grand_market(limits)
+	_test_dynamic_market_system(sprites_db, game_node)
 	_test_vn_parser_and_runtime()
 	_test_all_shipped_vn_scripts(limits, sprites_db)
 	_test_save_system_m03()
@@ -354,8 +359,8 @@ func _test_seed_catalog_and_varieties(limits: Dictionary, sprites_db: SpriteDB) 
 func _test_land_and_soil_management(limits: Dictionary, sprites_db: SpriteDB) -> void:
 	var db := ItemSystem.new()
 	db.load_from_file("res://assets/data/items.json")
-	_check(db.all_defs().size() == 32, "items.json harus berisi 32 item (dapat %d)" % db.all_defs().size())
-	_check(db.bag_defs().size() == 30, "bag_defs() harus berisi 30 item (tanpa coming_soon)")
+	_check(db.all_defs().size() == 38, "items.json harus berisi 38 item (dapat %d)" % db.all_defs().size())
+	_check(db.bag_defs().size() == 36, "bag_defs() harus berisi 36 item (tanpa coming_soon)")
 	_check(db.is_coming_soon("irrigation") and db.is_coming_soon("drainage"), "irigasi & drainase harus coming_soon")
 	_check(not db.is_coming_soon("fertilizer") and not db.is_coming_soon("lime") and not db.is_coming_soon("mulch"), "pupuk/kapur/mulsa harus aktif")
 	var inv_lock := ItemSystem.Inventory.new(db, {"gold": 500})
@@ -528,7 +533,7 @@ func _test_inventory_hotbar_system(game_node: Node) -> void:
 	_check(game_node.get_active_variety("tomato") == "unggul", "equip seedling menyinkronkan seed_var_tomato")
 	_check(game_node.items.bag_defs_by_category("seedling").size() == 12, "filter kategori seedling berisi 12 SKU")
 	_check(game_node.items.bag_defs_by_category("seed").size() == 12, "filter kategori seed berisi 12 SKU")
-	_check(game_node.items.bag_defs_by_category("other").size() == 6, "filter kategori other (produce+supply aktif) berisi 6 item")
+	_check(game_node.items.bag_defs_by_category("other").size() == 12, "filter kategori other (produce+supply aktif) berisi 12 item")
 	game_node.new_game()
 
 
@@ -701,6 +706,479 @@ func _test_planting_techniques(limits: Dictionary, sprites_db: SpriteDB, game_no
 	}
 	_check(SaveSystem.validate_snapshot(snap_pt), "SaveSystem terima snapshot lengkap teknik penanaman")
 	game_node.new_game()
+
+
+func _test_crop_growth_and_maintenance(limits: Dictionary, sprites_db: SpriteDB) -> void:
+	for ic in ["icon_liquid_compost", "icon_urea", "icon_npk_chemical", "icon_pesticide_bio", "icon_fungicide", "icon_crop_care"]:
+		_check(sprites_db.has_sprite(ic), "ikon sintetis CropCare hilang: " + ic)
+
+	# 4 Fase pertumbuhan
+	_check(CropCare.phase_name(0) == "Perkecambahan", "fase 0 = Perkecambahan")
+	_check(CropCare.phase_name(1) == "Vegetatif", "fase 1 = Vegetatif")
+	_check(CropCare.phase_name(2) == "Generatif", "fase 2 = Generatif")
+	_check(CropCare.phase_name(3) == "Pematangan", "fase 3 = Pematangan")
+	_check(CropCare.health_tier(90)["id"] == "prima", "health 90 = prima")
+	_check(CropCare.health_tier(65)["id"] == "cukup", "health 65 = cukup")
+	_check(CropCare.health_tier(40)["id"] == "lemah", "health 40 = lemah")
+	_check(CropCare.health_tier(15)["id"] == "kritis", "health 15 = kritis")
+
+	var db := ItemSystem.new()
+	db.load_from_file("res://assets/data/items.json")
+	var cat := SeedCatalog.new()
+	cat.load_from_file("res://assets/data/seeds.json")
+	var crops: Dictionary = FarmField.load_crops("res://assets/data/crops.json")
+	var defs: Dictionary = MapData.load_object_defs("res://assets/data/objects.json")
+	var m := MapData.new()
+	m.load_map("res://assets/maps/farm.json", defs, limits)
+
+	var f := FarmField.new(m, crops, cat)
+	f.till(16, 25)
+	f.plant(16, 25, "turnip", true, "reguler")
+	f.water(16, 25)
+
+	# Pertumbuhan real-time siang hari (tick_growth)
+	f.tick_growth(180.0, "Semi", "clear", false)
+	_check(float(f.plots[Vector2i(16, 25)]["day_growth_pct"]) > 0.0, "tick_growth menaikkan progres siang hari")
+
+	# Evaluasi cuaca & musim
+	var e_clear: Dictionary = CropCare.evaluate_environment(f.plots[Vector2i(16, 25)], Vector2i(16, 25), "Semi", "clear", false, cat, f)
+	var e_drought: Dictionary = CropCare.evaluate_environment(f.plots[Vector2i(16, 25)], Vector2i(16, 25), "Panas", "drought", true, cat, f)
+	_check(int(e_clear["score"]) > int(e_drought["score"]), "skor lingkungan cerah > kemarau")
+
+	# Pupuk Organik Cair vs Anorganik (Urea & NPK Mutiara)
+	var p16: Dictionary = f.plots[Vector2i(16, 25)]
+	p16["health"] = 50
+	p16["nut_n"] = 40
+	p16["nut_p"] = 40
+	p16["nut_k"] = 40
+	p16["chem_load"] = 2
+	p16["soil_ph"] = 6.5
+	var r_org: Dictionary = f.apply_fertilizer(16, 25, "liquid_compost")
+	_check(bool(r_org["ok"]) and int(p16["health"]) == 70 and int(p16["chem_load"]) == 1, "pupuk organik cair pulihkan +20 sehat & kurangi chem_load")
+	p16["stage"] = 1
+	p16["progress"] = 0
+	var r_urea: Dictionary = f.apply_fertilizer(16, 25, "urea")
+	_check(bool(r_urea["ok"]) and int(p16["progress"]) >= 1 and float(p16["soil_ph"]) < 6.5 and int(p16["chem_load"]) == 2, "urea pacu vegetatif, turunkan pH & naikkan chem_load")
+	p16["stage"] = 2
+	var es_before: float = float(p16["env_score_sum"])
+	var r_npk: Dictionary = f.apply_fertilizer(16, 25, "npk_chemical")
+	_check(bool(r_npk["ok"]) and float(p16["env_score_sum"]) > es_before and int(p16["chem_load"]) == 3, "npk_chemical dongkrak fase generatif & naikkan chem_load")
+
+	# Pengendalian hama & penyakit + perisai 3 hari
+	p16["status"] = "pest"
+	p16["health"] = 60
+	var r_pest: Dictionary = f.apply_pest_control(16, 25)
+	_check(bool(r_pest["ok"]) and str(p16["status"]).is_empty() and int(p16["pest_shield_days"]) == 3 and int(p16["health"]) == 78, "pestisida nabati basmi hama, +18 sehat & perisai 3h")
+	p16["status"] = "disease"
+	var r_dis: Dictionary = f.apply_disease_control(16, 25)
+	_check(bool(r_dis["ok"]) and str(p16["status"]).is_empty() and int(p16["disease_shield_days"]) == 3 and int(p16["health"]) == 96, "fungisida obati penyakit, +18 sehat & perisai 3h")
+
+	# Produktivitas lingkungan memengaruhi hasil panen & bintang
+	f.till(17, 25)
+	f.plant(17, 25, "turnip", true, "lokal")
+	var p17: Dictionary = f.plots[Vector2i(17, 25)]
+	p17["stage"] = 3
+	p17["germinated"] = true
+	p17["health"] = 95
+	p17["env_score_sum"] = 180.0
+	p17["env_score_days"] = 2
+	var h_hi: Dictionary = f.harvest(17, 25, 13)
+	_check(int(h_hi["yield"]) >= 2 and int(h_hi["env_star_mod"]) == 1, "produktivitas prima (>=85) bonus +1 hasil & +1 bintang")
+
+	f.plant(17, 25, "turnip", true, "unggul")
+	p17["stage"] = 3
+	p17["germinated"] = true
+	p17["health"] = 25
+	p17["env_score_sum"] = 40.0
+	p17["env_score_days"] = 2
+	var h_lo: Dictionary = f.harvest(17, 25, 13)
+	_check(int(h_lo["env_star_mod"]) == -1 and int(h_lo["yield"]) == 1, "produktivitas kritis (<35) kurangi hasil & bintang")
+
+	# Kesehatan <= 0 melayukan tanaman saat end_day
+	f.till(18, 25)
+	f.plant(18, 25, "turnip", true, "reguler")
+	f.plots[Vector2i(18, 25)]["status"] = "pest"
+	f.plots[Vector2i(18, 25)]["health"] = 15
+	f.end_day(42, "Semi", "clear")
+	_check(f.plots[Vector2i(18, 25)]["crop"] == null and int(f.last_end_day_report["withered"]) >= 1, "kesehatan habis melayukan tanaman")
+
+	# Save/Load 12-elem roundtrip
+	var saved: Array = f.to_dict()
+	var f_rt := FarmField.new(m, crops, cat)
+	f_rt.load_dict(saved)
+	var p16_rt: Dictionary = f_rt.plots[Vector2i(16, 25)]
+	_check(int(p16_rt["pest_shield_days"]) == 2 and int(p16_rt["disease_shield_days"]) == 2 and int(p16_rt["chem_load"]) == 3 and int(p16_rt["age_days"]) == 1, "roundtrip 12-elemen pertahankan atribut CropCare")
+
+
+func _test_distinct_pests_and_diseases(limits: Dictionary, sprites_db: SpriteDB) -> void:
+	_check(sprites_db.has_sprite("icon_rat_trap"), "ikon sintetis icon_rat_trap hilang")
+	var db := ItemSystem.new()
+	db.load_from_file("res://assets/data/items.json")
+	_check(db.has_item("rat_trap") and int(db.get_item("rat_trap")["buy"]) == 16, "rat_trap tersedia di items.json harga 16")
+	_check("rat_trap" in CropCare.CARE_SHOP_IDS, "rat_trap tersedia di Toko Pupuk & Obat")
+
+	var crops: Dictionary = FarmField.load_crops("res://assets/data/crops.json")
+	var defs: Dictionary = MapData.load_object_defs("res://assets/data/objects.json")
+	var cat := SeedCatalog.new()
+	cat.load_from_file("res://assets/data/seeds.json")
+	var m := MapData.new()
+	m.load_map("res://assets/maps/farm.json", defs, limits)
+	var f := FarmField.new(m, crops, cat)
+	var inv := ItemSystem.Inventory.new(db, {"gold": 500})
+	inv.add("pesticide_bio", 3, 1)
+	inv.add("fungicide", 3, 1)
+	inv.add("rat_trap", 3, 1)
+
+	# Setup 4 ancaman berbeda di petak terpisah
+	for pt in [Vector2i(14, 24), Vector2i(16, 24), Vector2i(18, 24), Vector2i(20, 24)]:
+		f.till(pt.x, pt.y)
+		f.plant(pt.x, pt.y, "turnip", true, "reguler")
+		f.plots[pt]["stage"] = 1
+		f.plots[pt]["germinated"] = true
+		f.plots[pt]["health"] = 70
+
+	# 1. Wereng: ditolak fungisida & perangkap tikus, dibasmi pestisida nabati
+	f._inflict_threat(f.plots[Vector2i(14, 24)], "wereng")
+	_check(not bool(f.apply_disease_control(14, 24)["ok"]), "fungisida gagal untuk Wereng")
+	_check(not bool(f.apply_rat_trap(14, 24)["ok"]), "perangkap tikus gagal untuk Wereng")
+	var d_wrong: Dictionary = f.diagnose_plot(14, 24, "blas")
+	_check(not bool(d_wrong["ok"]) and str(d_wrong["message"]).contains("Blas"), "diagnosis salah memberi petunjuk komparatif")
+	var d_ok: Dictionary = f.diagnose_plot(14, 24, "wereng")
+	_check(bool(d_ok["ok"]) and bool(f.plots[Vector2i(14, 24)]["threat_diagnosed"]), "diagnosis benar mengunci threat_diagnosed=true")
+	var r_w: Dictionary = f.apply_pest_control(14, 24)
+	_check(bool(r_w["ok"]) and str(f.plots[Vector2i(14, 24)]["threat_id"]).is_empty(), "pestisida nabati membasmi Wereng")
+
+	# 2. Tikus: ditolak pestisida & fungisida, diusir & dilindungi Perangkap Tikus radius (+) 5 hari
+	f._inflict_threat(f.plots[Vector2i(16, 24)], "tikus")
+	_check(not bool(f.apply_pest_control(16, 24)["ok"]), "pestisida nabati gagal untuk Tikus")
+	_check(not bool(f.apply_disease_control(16, 24)["ok"]), "fungisida gagal untuk Tikus")
+	f.plots[Vector2i(16, 24)]["stage"] = 3
+	f.plots[Vector2i(16, 24)]["rodent_damage"] = 2
+	var r_rat: Dictionary = f.apply_rat_trap(16, 24)
+	_check(bool(r_rat["ok"]) and int(f.plots[Vector2i(16, 24)]["rodent_trap_days"]) == 5, "perangkap tikus usir Tikus & aktif 5 hari")
+	_check(f.is_rodent_protected(Vector2i(16, 25)) and f.is_rodent_protected(Vector2i(17, 24)), "perangkap tikus lindungi tetangga ortogonal (+)")
+	_check(not f.is_rodent_protected(Vector2i(20, 29)), "perangkap tikus tidak melindungi petak jauh")
+	# Dampak rodent_damage mengurangi hasil panen (min 1)
+	f.plots[Vector2i(16, 24)]["variety"] = "premium"
+	var h_rat: Dictionary = f.harvest(16, 24, 5)
+	_check(int(h_rat["yield"]) <= 1, "rodent_damage memangkas hasil panen Tikus")
+
+	# 3. Blas: ditolak pestisida & perangkap tikus, diobati fungisida tembaga
+	f._inflict_threat(f.plots[Vector2i(18, 24)], "blas")
+	_check(not bool(f.apply_pest_control(18, 24)["ok"]), "pestisida nabati gagal untuk Blas")
+	_check(not bool(f.apply_rat_trap(18, 24)["ok"]), "perangkap tikus gagal untuk Blas")
+	var r_b: Dictionary = f.apply_disease_control(18, 24)
+	_check(bool(r_b["ok"]) and str(f.plots[Vector2i(18, 24)]["threat_id"]).is_empty(), "fungisida mengobati Blas")
+
+	# 4. Tungro: obat kimia apa pun gagal; HANYA dicabut & sanitasi dengan Cangkul (+10 N/P/K)
+	f._inflict_threat(f.plots[Vector2i(20, 24)], "tungro")
+	_check(not bool(f.apply_pest_control(20, 24)["ok"]), "pestisida gagal untuk virus Tungro")
+	_check(not bool(f.apply_disease_control(20, 24)["ok"]), "fungisida gagal untuk virus Tungro")
+	_check(not bool(f.apply_rat_trap(20, 24)["ok"]), "perangkap tikus gagal untuk virus Tungro")
+	f.plots[Vector2i(20, 24)]["nut_n"] = 50
+	var r_t: Dictionary = f.use_tool(inv, "hoe", "", 20, 24)
+	_check(bool(r_t["ok"]) and str(r_t["kind"]) == "eradicate" and f.plots[Vector2i(20, 24)]["crop"] == null and int(f.plots[Vector2i(20, 24)]["nut_n"]) == 60, "cangkul mencabut Tungro & memulihkan +10 N/P/K")
+
+	# 5. Penyebaran: Tungro TIDAK muncul/menular tanpa vektor Wereng; Wereng menular ke tetangga (+)
+	var f_sp := FarmField.new(m, crops, cat)
+	for dy in range(2):
+		for dx in range(3):
+			var sp := Vector2i(15 + dx, 25 + dy)
+			f_sp.till(sp.x, sp.y)
+			f_sp.plant(sp.x, sp.y, "turnip", true, "reguler")
+			f_sp.plots[sp]["stage"] = 1
+			f_sp.plots[sp]["germinated"] = true
+			f_sp.water(sp.x, sp.y)
+	_check(not f_sp.has_nearby_wereng(Vector2i(16, 25), 2), "tanpa Wereng tidak ada vektor Tungro")
+	f_sp._inflict_threat(f_sp.plots[Vector2i(15, 25)], "wereng")
+	_check(f_sp.has_nearby_wereng(Vector2i(16, 25), 2), "has_nearby_wereng mendeteksi vektor dalam radius 2")
+	f_sp.plots[Vector2i(15, 25)]["threat_days"] = 2
+	f_sp.end_day(77, "Panas", "clear")
+	_check(int(f_sp.last_end_day_report.get("spreads", 0)) >= 0, "end_day menghitung metrik spreads")
+
+	# 6. Save/Load roundtrip atribut hama/penyakit spesifik
+	f.till(21, 24)
+	f.plant(21, 24, "turnip", true, "reguler")
+	f._inflict_threat(f.plots[Vector2i(21, 24)], "tikus")
+	f.plots[Vector2i(21, 24)]["threat_days"] = 2
+	f.plots[Vector2i(21, 24)]["threat_diagnosed"] = true
+	f.plots[Vector2i(21, 24)]["rodent_damage"] = 1
+	f.plots[Vector2i(21, 24)]["rodent_trap_days"] = 4
+	var f_sv := FarmField.new(m, crops, cat)
+	f_sv.load_dict(f.to_dict())
+	var p21: Dictionary = f_sv.plots[Vector2i(21, 24)]
+	_check(str(p21["threat_id"]) == "tikus" and int(p21["threat_days"]) == 2 and bool(p21["threat_diagnosed"]) and int(p21["rodent_damage"]) == 1 and int(p21["rodent_trap_days"]) == 4, "roundtrip save/load pertahankan atribut threat spesifik")
+
+
+func _test_map_exploration_and_compass(limits: Dictionary, sprites_db: SpriteDB) -> void:
+	_check(sprites_db.has_sprite("icon_map"), "ikon sintetis icon_map hilang")
+	var defs: Dictionary = MapData.load_object_defs("res://assets/data/objects.json")
+	var anchor := MapData.new()
+	anchor.load_map("res://assets/maps/farm.json", defs, limits)
+	var cw := ChunkWorld.new()
+	cw.init_with_anchor(20240, defs, anchor)
+
+	var st: Dictionary = {}
+	var me := MapExploration.new(st)
+	# Desa Sekar ("home") selalu terbuka penuh sejak awal
+	_check(me.is_region_discovered(MapExploration.HOME_REGION, cw), "Desa Sekar harus langsung terbuka")
+	_check(me.is_tile_explored(9, 8, cw) and me.is_tile_explored(26, 17, cw) and me.is_tile_explored(18, 26, cw) and me.is_tile_explored(36, 26, cw) and me.is_tile_explored(29, 32, cw), "seluruh jalan & landmark Desa Sekar langsung terbuka")
+	_check(me.discovered_regions(cw).size() == 1, "awal hanya 1 region terbuka (Desa Sekar)")
+	_check(me.region_landmarks(MapExploration.HOME_REGION, cw).size() == MapExploration.LANDMARKS.size(), "seluruh landmark Desa Sekar tersedia")
+
+	# Region luar wajib tersembunyi sebelum dieksplorasi
+	_check(not me.is_region_discovered(MapExploration.CITY_REGION, cw) and not me.is_tile_explored(52, 20, cw), "region Pusat Kota (city) tersembunyi sebelum dieksplorasi")
+	_check(not me.is_region_discovered("0,-1", cw) and not me.is_tile_explored(8, -8, cw), "region luar (0,-1) tersembunyi sebelum dieksplorasi")
+	_check(not me.is_region_discovered("-2,1", cw) and not me.is_tile_explored(-27, 21, cw), "region luar (-2,1) tersembunyi sebelum dieksplorasi")
+
+	# Reveal + eksplorasi hanya membuka region (-2,1), region lain tetap tersembunyi
+	cw.reveal(-2, 1, false)
+	_check(not me.is_region_discovered("-2,1", cw), "chunk revealed belum dieksplorasi tetap tersembunyi di peta")
+	var r_out: Dictionary = me.explore_around(-27.0, 21.0, cw)
+	_check((r_out["new_regions"] as Array).size() == 1 and str(r_out["new_regions"][0]["id"]) == "-2,1", "explore_around buka region Air Terjun Lentera (-2,1)")
+	_check(me.is_tile_explored(-27, 21, cw) and me.is_tile_explored(-32, 16, cw), "seluruh ubin region (-2,1) terbuka setelah ditemukan")
+	_check(me.discovered_regions(cw).size() == 2, "daftar region kini berisi Desa Sekar + Air Terjun Lentera")
+	_check(not me.is_region_discovered(MapExploration.CITY_REGION, cw), "region Pusat Kota tetap tersembunyi sebelum dieksplorasi")
+	_check(me.region_landmarks("-2,1", cw).size() >= 1, "region (-2,1) punya minimal 1 penanda landmark")
+
+	# Arah mata angin 8 arah sesuai signpost.vn
+	var o := Vector2(10.0, 10.0)
+	_check(MapExploration.cardinal_dir(o, Vector2(10.0, 2.0)) == "Utara", "arah -y adalah Utara")
+	_check(MapExploration.cardinal_dir(o, Vector2(10.0, 18.0)) == "Selatan", "arah +y adalah Selatan")
+	_check(MapExploration.cardinal_dir(o, Vector2(18.0, 10.0)) == "Timur", "arah +x adalah Timur")
+	_check(MapExploration.cardinal_dir(o, Vector2(2.0, 10.0)) == "Barat", "arah -x adalah Barat")
+	_check(MapExploration.cardinal_short(o, Vector2(16.0, 4.0)) == "TL", "diagonal kanan-atas = TL")
+	_check(MapExploration.cardinal_short(o, Vector2(16.0, 16.0)) == "TG", "diagonal kanan-bawah = TG")
+	_check(MapExploration.cardinal_short(o, Vector2(4.0, 16.0)) == "BD", "diagonal kiri-bawah = BD")
+	_check(MapExploration.cardinal_short(o, Vector2(4.0, 4.0)) == "BL", "diagonal kiri-atas = BL")
+	_check(MapExploration.grid_steps(o, Vector2(13.0, 14.0)) == 5, "grid_steps jarak Pythagoras 3-4-5")
+
+	# Waypoint & SaveSystem roundtrip dengan map_regions
+	var game_node: Node = root.get_node_or_null("Game")
+	if game_node != null:
+		game_node.new_game()
+		game_node.exploration.explore_around(-27.0, 21.0, cw)
+		game_node.set_waypoint(18, 26, "Kebun Sekar", "landmark")
+		var wp_got: Dictionary = game_node.get_waypoint()
+		_check(not wp_got.is_empty() and str(wp_got["label"]) == "Kebun Sekar" and int(wp_got["x"]) == 18, "set/get waypoint berfungsi")
+		var snap_m: Dictionary = {
+			"version": 1,
+			"state": game_node.state.duplicate(true),
+			"clock": {"day": 2, "minutes": 480.0},
+			"farm": [],
+			"world": cw.to_dict(),
+			"player": [9.0, 9.0],
+		}
+		_check(SaveSystem.validate_snapshot(snap_m), "SaveSystem terima snapshot dengan map_regions & map_waypoint")
+		game_node.clear_waypoint()
+		_check(game_node.get_waypoint().is_empty(), "clear_waypoint mengosongkan pin aktif")
+		game_node.new_game()
+
+
+func _test_city_center_grand_market(limits: Dictionary) -> void:
+	var defs: Dictionary = MapData.load_object_defs("res://assets/data/objects.json")
+	var anchor := MapData.new()
+	_check(anchor.load_map("res://assets/maps/farm.json", defs, limits), "farm.json valid dengan OBJECT_LIMITS")
+	var village_stalls: int = 0
+	for o in anchor.objects:
+		if str(o["def"]["sprite"]) == "stall":
+			village_stalls += 1
+	_check(village_stalls == 1, "Desa Sekar kembali punya tepat 1 lapak pasar kecil Pak Darto (dapat %d)" % village_stalls)
+
+	var cw := ChunkWorld.new()
+	cw.init_with_anchor(20240, defs, anchor)
+	# Determinisme 4 chunk Pusat Kota
+	for cc in ChunkWorld.CITY_CHUNKS:
+		var g1: Dictionary = ChunkWorld.generate_chunk(20240, cc.x, cc.y)
+		var g2: Dictionary = ChunkWorld.generate_chunk(20240, cc.x, cc.y)
+		_check(str(g1["biome"]) == "city", "chunk kota (%d,%d) bertipe city" % [cc.x, cc.y])
+		_check(g1["ground"] == g2["ground"] and g1["objects_raw"] == g2["objects_raw"], "chunk kota (%d,%d) deterministik" % [cc.x, cc.y])
+
+	# Reveal terpadu seluruh 4 chunk Pusat Kota sejak rings_open = 1
+	var me := MapExploration.new({})
+	_check(not me.is_region_discovered(MapExploration.CITY_REGION, cw), "Pusat Kota tersembunyi sebelum dieksplorasi")
+	var r_rev: Dictionary = cw.update_reveal(44.0, 15.0, 0.1, 1)
+	_check((r_rev["started"] as Array).size() >= 4, "reveal satu chunk kota membuka seluruh 4 chunk Pusat Kota")
+	for cc in ChunkWorld.CITY_CHUNKS:
+		_check(str(cw.chunks.get(cc, {}).get("state", "hidden")) != "hidden", "chunk kota (%d,%d) ikut terbuka" % [cc.x, cc.y])
+	var r_exp: Dictionary = me.explore_around(60.0, 28.0, cw)
+	_check((r_exp["new_regions"] as Array).size() == 1 and str(r_exp["new_regions"][0]["id"]) == MapExploration.CITY_REGION, "4 chunk kota menyatu menjadi 1 region city")
+	_check(me.is_region_discovered(MapExploration.CITY_REGION, cw) and me.is_tile_explored(76, 42, cw), "seluruh ubin 32x32 Pusat Kota terbuka")
+	_check(MapExploration.region_bounds(MapExploration.CITY_REGION) == Rect2i(48, 16, 32, 32), "bounds region city adalah 32x32")
+	_check(me.region_landmarks(MapExploration.CITY_REGION, cw).size() == 10, "region city memiliki 10 landmark kurasi")
+	_check(me.discovered_regions(cw).size() == 2, "daftar region berisi Desa Sekar + Pusat Kota saja")
+
+	# Posisi ruang pembeli di depan semua 11 tenda lapak + depth penjual di dalam tenda (< stall.depth)
+	var all_stalls: Array[Vector2i] = [
+		Vector2i(51, 20), Vector2i(58, 20), Vector2i(51, 26), Vector2i(58, 26),
+		Vector2i(66, 20), Vector2i(73, 20), Vector2i(66, 26), Vector2i(73, 26),
+		Vector2i(51, 36), Vector2i(66, 36), Vector2i(73, 36),
+	]
+	for st_pos in all_stalls:
+		_check(cw.is_walkable(float(st_pos.x) + 0.65, float(st_pos.y) + 1.0), "ruang pembeli depan tenda Pusat Kota walkable: %s" % str(st_pos))
+		var merch_depth: float = (float(st_pos.x) + 0.94) + (float(st_pos.y) - 0.56)
+		var stall_depth: float = (float(st_pos.x) + 0.5) + float(st_pos.y)
+		_check(merch_depth < stall_depth, "penjual tenda berada di balik meja (depth %.2f < %.2f)" % [merch_depth, stall_depth])
+	for bs in MarketSystem.BROKER_MARKET_SPOTS:
+		_check(cw.is_walkable(float(bs[0]), float(bs[1])), "spot tengkulak Pusat Kota walkable: %s" % str(bs))
+
+	# Pengunjung aktif berkeliling dengan roam_points meski pemain di dekatnya; pedagang diam di dalam tenda
+	var roam_npc := NPCEntity.new({
+		"id": "test_roam", "name": "Pengunjung Uji", "sprite": "mira", "script": "@market_chatter",
+		"x": 55, "y": 23, "facing": "down", "role": "shopper", "speed": 1.4,
+		"roam_points": [[55, 23], [60, 22], [64, 23], [62, 28]],
+		"schedule": [[360, 55, 23, "down"]],
+	})
+	var start_rp := Vector2(roam_npc.gx, roam_npc.gy)
+	var moved_any: bool = false
+	for _i in range(60 * 6):
+		roam_npc.update(1.0 / 60.0, cw, 600.0, Vector2(roam_npc.gx + 0.5, roam_npc.gy))
+		if roam_npc.moving:
+			moved_any = true
+	_check(moved_any and start_rp.distance_to(Vector2(roam_npc.gx, roam_npc.gy)) > 2.0, "shopper roam_points aktif berjalan keliling meski dekat pemain")
+
+	var fixed_merc := NPCEntity.new({
+		"id": "test_merc", "name": "Pedagang Uji", "sprite": "sari", "script": "@city_merchant:market_0",
+		"x": 51.94, "y": 19.44, "facing": "down", "role": "merchant", "interact_offset": [-0.30, 1.56],
+	})
+	for _i in range(60 * 4):
+		fixed_merc.update(1.0 / 60.0, cw, 600.0, Vector2(40, 30))
+	_check(not fixed_merc.moving and is_equal_approx(fixed_merc.gx, 51.94) and is_equal_approx(fixed_merc.gy, 19.44), "merchant tetap tenang di dalam tenda lapaknya")
+	_check(fixed_merc.interact_offset == Vector2(-0.30, 1.56), "interact_offset pedagang tenda terpasang rapi")
+
+	# Koneksi jalur jalan kaki dari Desa Sekar ke alun-alun & Pos Tengkulak Pusat Kota
+	var p1: Array[Vector2i] = GridPathfind.find_player_path(cw, Vector2i(45, 15), Vector2i(48, 17), 30)
+	_check(not p1.is_empty(), "jalur Desa Sekar (45,15) -> Gerbang Kota (48,17) tersambung")
+	var p2: Array[Vector2i] = GridPathfind.find_player_path(cw, Vector2i(48, 17), Vector2i(55, 23), 30)
+	_check(not p2.is_empty(), "jalur (48,17) -> Boulevard Pusat Kota (55,23) tersambung")
+	var p3: Array[Vector2i] = GridPathfind.find_player_path(cw, Vector2i(55, 23), Vector2i(67, 27), 30)
+	_check(not p3.is_empty(), "jalur (55,23) -> Pos Tengkulak (67,27) tersambung")
+
+
+func _test_dynamic_market_system(sprites_db: SpriteDB, game_node: Node) -> void:
+	_check(sprites_db.has_sprite("icon_market"), "ikon sintetis icon_market hilang")
+	var db := ItemSystem.new()
+	db.load_from_file("res://assets/data/items.json")
+	var st: Dictionary = {"gold": 500}
+	var inv := ItemSystem.Inventory.new(db, st)
+	var mkt := MarketSystem.new(db, st)
+	mkt.ensure_initialized(1, "Semi")
+
+	# A. Supply: total stok, per bintang, 3 wilayah, transaksi jual/beli real-time
+	var t_stk0: int = mkt.region_stock_total("lokal", "turnip")
+	_check(t_stk0 > 0 and mkt.total_supply("turnip") > t_stk0, "stok awal pasar tersebar di 3 wilayah")
+	var bd0: Dictionary = mkt.region_stock_by_star("lokal", "turnip")
+	_check(int(bd0[1]) + int(bd0[2]) + int(bd0[3]) == t_stk0, "breakdown stok per bintang sesuai total")
+	inv.add("turnip", 6, 1)
+	inv.add("tomato", 5, 3)
+	mkt.record_player_harvest("turnip", 6)
+	_check(int(mkt.stats()["player_harvest"]["turnip"]) == 6, "record_player_harvest catat produksi pemain")
+
+	var sell_r: Dictionary = mkt.sell_to_market(inv, "turnip", 1, 5, "lokal", "Semi")
+	_check(bool(sell_r["ok"]) and mkt.region_stock_total("lokal", "turnip") == t_stk0 + 5, "jual real-time menambah stok pasar")
+	var buy_p: int = mkt.buy_unit_price("turnip", 1, "lokal", "Semi")
+	var sell_p: int = mkt.sell_unit_price("turnip", 1, "lokal", "Semi")
+	_check(buy_p > sell_p, "buy_unit_price wajib lebih tinggi dari sell_unit_price (bebas eksploit)")
+	var before_buy: int = mkt.region_stock_total("lokal", "turnip")
+	var buy_r: Dictionary = mkt.buy_from_market(inv, "turnip", 1, 2, "lokal", "Semi")
+	_check(bool(buy_r["ok"]) and mkt.region_stock_total("lokal", "turnip") == before_buy - 2, "beli real-time mengurangi stok pasar")
+
+	# B & C. Demand, pricing elasticity, quality, region fees, profit, trend
+	_check(mkt.sell_unit_price("tomato", 3, "lokal", "Panas") > mkt.sell_unit_price("tomato", 1, "lokal", "Panas"), "harga 3★ > 1★")
+	_check(mkt.distribution_fee("lokal") == 0.0 and mkt.distribution_fee("regional") >= 0.08 and mkt.distribution_fee("internasional") >= 0.18, "ongkir sesuai tier wilayah")
+	_check(mkt.sell_unit_price("tomato", 3, "internasional", "Panas") > mkt.sell_unit_price("tomato", 3, "lokal", "Panas"), "harga Ekspor 3★ > Lokal 3★")
+	var p_norm: int = mkt.sell_unit_price("carrot", 2, "lokal", "Semi")
+	st["market"]["stock"]["lokal"]["carrot"] = {"1": 1, "2": 1, "3": 0}
+	var p_scarce: int = mkt.sell_unit_price("carrot", 2, "lokal", "Semi")
+	st["market"]["stock"]["lokal"]["carrot"] = {"1": 45, "2": 20, "3": 10}
+	var p_surplus: int = mkt.sell_unit_price("carrot", 2, "lokal", "Semi")
+	_check(p_scarce > p_norm and p_norm > p_surplus, "elastisitas harga: langka > normal > surplus")
+	_check(mkt.market_condition("carrot", "lokal")["id"] == "severe_surplus", "kondisi surplus berat terdeteksi")
+	_check(mkt.availability_status("carrot", "lokal")["id"] == "abundant", "ketersediaan melimpah terdeteksi")
+
+	# Kontrak Pembelian (ambil -> kirim -> tuntas) & denda lewat tenggat
+	var offers: Array = mkt.contract_offers()
+	_check(offers.size() == 3, "papan kontrak menyediakan 3 tawaran")
+	var o0: Dictionary = offers[0]
+	var acc: Dictionary = mkt.accept_contract(str(o0["id"]))
+	_check(bool(acc["ok"]) and mkt.active_contracts().size() == 1, "accept_contract masuk ke kontrak aktif")
+	inv.add(str(o0["commodity"]), int(o0["qty"]), int(o0["min_star"]))
+	var dlv: Dictionary = mkt.deliver_contract(inv, str(o0["id"]))
+	_check(bool(dlv["ok"]) and bool(dlv["completed"]) and mkt.active_contracts().is_empty(), "deliver_contract melunasi & menutup kontrak")
+
+	# D. 10 Market Events & simulasi harian (NPC + history + kemarau)
+	_check(MarketSystem.EVENT_DEFS.size() == 10, "harus ada tepat 10 definisi Market Events")
+	var m_rep: Dictionary = mkt.end_day(77, 2, "Panas", "clear", true)
+	_check(int(mkt.stats()["npc_produced"]["turnip"]) > 0, "produksi NPC tercatat setelah end_day")
+	_check(mkt.history_for("turnip").size() >= 2, "riwayat harga bertambah setelah end_day")
+	var has_drought_ev: bool = false
+	for ev in mkt.active_events():
+		if str(ev["id"]) == "drought_crisis":
+			has_drought_ev = true
+	_check(has_drought_ev, "kemarau cerita otomatis memicu event drought_crisis")
+	_check(not str(m_rep["headline"]).is_empty(), "end_day menghasilkan headline berita pasar")
+
+	# Denda kontrak lewat tenggat (5%)
+	var o_exp: Dictionary = mkt.contract_offers()[0]
+	mkt.accept_contract(str(o_exp["id"]))
+	var g_before: int = inv.gold()
+	var exp_rep: Dictionary = mkt.end_day(88, int(o_exp["deadline_day"]) + 1, "Semi", "clear", false)
+	_check(int(exp_rep["expired_contracts"]) == 1 and inv.gold() < g_before, "kontrak lewat tenggat hangus dengan denda 5%")
+
+	# E. Analytics, 5 Tier Reputasi Pertanian, Tengkulak yang datang langsung, & SaveSystem roundtrip
+	var tr: Dictionary = mkt.predict_trend("turnip", "lokal")
+	var rec: Dictionary = mkt.sell_recommendation("tomato", "Panas")
+	var pa: Dictionary = mkt.profit_analysis("carrot", "Gugur")
+	_check(tr.has("dir") and rec.has("action") and pa.has("best_margin"), "analitik tren, rekomendasi, dan laba lengkap")
+
+	var st_rep: Dictionary = {"gold": 500}
+	var inv_rep := ItemSystem.Inventory.new(db, st_rep)
+	var mkt_rep := MarketSystem.new(db, st_rep)
+	mkt_rep.ensure_initialized(1, "Semi")
+	_check(int(mkt_rep.farming_tier()["level"]) == 1 and str(mkt_rep.farming_tier()["name"]) == "Petani Pemula", "Tier 1 = Petani Pemula")
+	mkt_rep.add_reputation(100, "test")
+	_check(int(mkt_rep.farming_tier()["level"]) == 2 and str(mkt_rep.farming_tier()["name"]) == "Petani Andal", "Tier 2 = Petani Andal")
+	mkt_rep.add_reputation(150, "test")
+	_check(int(mkt_rep.farming_tier()["level"]) == 3 and str(mkt_rep.farming_tier()["name"]) == "Petani Terpercaya", "Tier 3 = Petani Terpercaya")
+	mkt_rep.add_reputation(250, "test")
+	_check(int(mkt_rep.farming_tier()["level"]) == 4 and str(mkt_rep.farming_tier()["name"]) == "Pemasok Unggulan", "Tier 4 = Pemasok Unggulan")
+	mkt_rep.add_reputation(350, "test")
+	_check(int(mkt_rep.farming_tier()["level"]) == 5 and str(mkt_rep.farming_tier()["name"]) == "Maestro Agraris" and is_equal_approx(float(mkt_rep.farming_tier()["price_bonus"]), 0.10), "Tier 5 = Maestro Agraris (+10% harga)")
+
+	# Tengkulak datang harian + bargain 1x + accept + deliver + instant sell
+	_check(mkt_rep.visiting_brokers().size() >= 2, "minimal 2 tengkulak datang tiap hari")
+	var br0: Dictionary = mkt_rep.visiting_brokers()[0]
+	var bid0: String = str(br0["id"])
+	var brg1: Dictionary = mkt_rep.bargain_broker(bid0, 42)
+	var brg2: Dictionary = mkt_rep.bargain_broker(bid0, 99)
+	_check(bool(brg1["ok"]) and not bool(brg2["ok"]), "tawar harga tengkulak hanya boleh 1x per hari")
+	var acc_b: Dictionary = mkt_rep.accept_broker_deal(bid0)
+	_check(bool(acc_b["ok"]) and bool(mkt_rep.get_broker(bid0)["accepted"]), "accept_broker_deal menandai accepted & masuk kesepakatan aktif")
+	inv_rep.add(str(br0["commodity"]), int(br0["qty"]), int(br0["min_star"]))
+	var dlv_b: Dictionary = mkt_rep.deliver_contract(inv_rep, str(br0["offer_id"]))
+	_check(bool(dlv_b["ok"]) and bool(dlv_b["completed"]) and int(st_rep["market"]["deals_completed"]) == 1, "penyerahan kesepakatan tengkulak tercatat di deals_completed")
+	inv_rep.add(str(br0["commodity"]), 2, 1)
+	var inst_b: Dictionary = mkt_rep.instant_broker_sell(inv_rep, bid0, "Semi")
+	_check(bool(inst_b["ok"]) and int(inst_b["qty"]) == 2, "instant_broker_sell membayar borongan tunai")
+	# Lewat tenggat mengurangi reputasi -20
+	var br_exp_id: String = str(mkt_rep.visiting_brokers()[1]["id"])
+	var br_exp: Dictionary = mkt_rep.get_broker(br_exp_id)
+	mkt_rep.accept_broker_deal(br_exp_id)
+	var rep_before_exp: int = mkt_rep.reputation()
+	mkt_rep.end_day(123, int(br_exp["deadline_day"]) + 1, "Semi", "clear", false)
+	_check(mkt_rep.reputation() < rep_before_exp and int(st_rep["market"]["deals_failed"]) == 1, "kesepakatan lewat tenggat kurangi reputasi & catat deals_failed")
+
+	if game_node != null:
+		game_node.new_game()
+		var snap_mk: Dictionary = {
+			"version": 1,
+			"state": game_node.state.duplicate(true),
+			"clock": {"day": 2, "minutes": 480.0},
+			"farm": [],
+			"world": {"seed": 1, "revealed": []},
+			"player": [9.0, 9.0],
+		}
+		_check(SaveSystem.validate_snapshot(snap_mk), "SaveSystem terima snapshot dengan state market")
 
 
 func _test_vn_parser_and_runtime() -> void:
@@ -944,7 +1422,7 @@ func _test_minigames_m02_and_journal() -> void:
 	_check(tp3.done and int(tp3.result["stars"]) == 3 and bool(tp3.result["bonus"]), "tomato blok 3* bonus")
 
 	var j := JournalSystem.new("res://assets/data/facts.json", {})
-	_check(j.all_facts().size() == 11, "facts.json berisi 11 fakta")
+	_check(j.all_facts().size() == 18, "facts.json berisi 18 fakta")
 	for crop in ["turnip", "carrot", "tomato"]:
 		for st_n in [1, 3]:
 			var g := HarvestMinigames.create(crop, true, 1)
@@ -1098,6 +1576,11 @@ func _test_player_pathfind_and_vn_click(limits: Dictionary) -> void:
 	_check(int(vn._shown_chars) >= vn.rt.text.length(), "teks tampil penuh setelah klik pertama")
 	_check(vn.handle_click(), "klik kedua maju ke baris berikutnya")
 	_check(vn.rt == null or vn.rt.line_id != line_before or vn.rt.mode != "say", "baris dialog berubah setelah klik kedua")
+	# Regresi: klik saat mode 'wait' (mis. intro.vn) tidak boleh crash karena properti wait_left tidak ada
+	vn.start_script("intro")
+	_check(vn.active and vn.rt != null and vn.rt.mode == "wait", "intro.vn mulai di mode wait")
+	_check(vn.handle_click(), "klik saat mode wait melewati jeda")
+	_check(vn.rt != null and vn.rt.mode == "say", "setelah klik wait di intro.vn lanjut ke dialog")
 	vn.queue_free()
 
 

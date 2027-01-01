@@ -17,8 +17,12 @@
 | [GAMEPLAY_SYSTEMS.md](./GAMEPLAY_SYSTEMS.md) | Sistem waktu & kalender, mekanika bertani, ekonomi & utang, minigame panen, progresi cerita/babak/ending, dunia chunk prosedural, AI NPC, dan hewan |
 | [VN_AND_DATA.md](./VN_AND_DATA.md) | Spesifikasi bahasa skrip `.vn`, arsitektur runtime visual novel, daftar event/variabel, indeks 39 skrip `.vn`, dan skema JSON di `assets/` |
 | [TOOLS_AND_TESTING.md](./TOOLS_AND_TESTING.md) | Pipeline generator aset PyCairo (`gen_assets.py` & `cairo_assets.py`), generator peta (`gen_map.py`), alat screenshot (`snap.py`), panduan `pytest`, dan resep menambah konten |
-| [GODOT_PORT.md](./GODOT_PORT.md) | Dokumentasi lengkap port Godot 4.6.3: fondasi, Seed & Variety Management, agronomi & penyimpanan bibit, Click-to-Move & VN scrollable, Manajemen Lahan & Tanah, serta Teknik Penanaman |
-| [PLANTING_TECHNIQUES.md](./PLANTING_TECHNIQUES.md) | Laporan implementasi 12 poin **3. Planting Techniques** pada port Godot: persemaian, tanam pindah, aturan realistis ketat, pola, tumpang sari, rotasi, UI/UX, dan hasil QA |
+| [GODOT_PORT.md](./GODOT_PORT.md) | Dokumentasi induk port **Godot 4.8**: fondasi, Seed & Variety, Click-to-Move, Manajemen Lahan, serta indeks seluruh modul baru |
+| [PLANTING_TECHNIQUES.md](./PLANTING_TECHNIQUES.md) | Laporan implementasi 12 poin **Planting Techniques**: persemaian, tanam pindah, aturan realistis ketat, pola, tumpang sari, rotasi, UI/UX, dan hasil QA |
+| [CROP_GROWTH_AND_MAINTENANCE.md](./CROP_GROWTH_AND_MAINTENANCE.md) | Laporan teknis **Crop Growth & Maintenance** (15 poin): 4 fase tumbuh, progres real-time siang, pupuk organik vs anorganik, produktivitas lingkungan, dan kesehatan |
+| [WORLD_MAP_AND_COMPASS.md](./WORLD_MAP_AND_COMPASS.md) | Laporan teknis **Peta Wilayah Per Region (`M`)**, Mini-Map `124×124`, kompas 8-arah, Fog of War per region, dan perbaikan hotbar persegi `48×48` |
+| [DYNAMIC_MARKET_AND_CITY_CENTER.md](./DYNAMIC_MARKET_AND_CITY_CENTER.md) | Laporan teknis **Dynamic Market (48 poin)**, **Map `Pusat Kota · Kota Lembah` (`32×32`)**, 11 penjual di dalam tenda, 16 pengunjung/Tengkulak berkeliling, & 5 Tier Reputasi |
+| [PEST_AND_DISEASE_ECOLOGY.md](./PEST_AND_DISEASE_ECOLOGY.md) | Laporan teknis **Ekologi 4 Hama & Penyakit Unik** (**Wereng**, **Tikus**, **Blas**, **Tungro**), `Perangkap Tikus`, diagnosis interaktif, dan panduan musiman |
 
 ---
 
@@ -35,6 +39,18 @@
 | Sprite default (`assets/sprites/`) | 423 PNG | Dibangkitkan oleh `tools/gen_assets.py` + `tools/art/` |
 | Sprite Cairo (`assets/sprites_cairo/`) | 250 PNG | Subset edukasi PyCairo dari `tools/cairo_assets.py` |
 | Suite pengujian (`tests/`) | 67 tes | Tersebar di 6 file `test_*.py` |
+
+### Metrik Port Godot (`godot/`, Godot 4.8-stable)
+
+| Komponen | Jumlah | Keterangan |
+|---|---|---|
+| Skrip visual novel (`.vn`) | 39 | Di `godot/assets/vn/scripts/` (negosiasi Tengkulak & pedagang pakai `VNOverlay.start_inline()`) |
+| Definisi objek peta | 68 | `+seedbed` di `godot/assets/data/objects.json` |
+| Item (`items.json`) | 38 (36 aktif) | Termasuk 12 benih, 12 bibit pindah, `rat_trap`, 4 pupuk, obat, & 2 `coming_soon` |
+| Fakta jurnal (`facts.json`) | 18 | Lengkap hingga ekologi `Wereng`/`Tungro` & `Tikus`/`Blas` |
+| Region utama di Peta Wilayah | 2 + luar | `Desa Sekar` (`46×38`, terbuka penuh) + `Pusat Kota` (`32×32`, 4 chunk) + region chunk luar |
+| Tes headless (`run_tests.gd`) | 6.316 lulus | `0 gagal` pada Godot `4.8.stable` |
+| Screenshot Visual QA | 35 PNG | Dirender di `GL Compatibility` (OpenGL 3.3) via `tools/visual_qa.tscn` |
 
 ---
 
